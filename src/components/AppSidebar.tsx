@@ -28,7 +28,7 @@ import { useUnread } from '@/features/messaging/hooks'
 import { UserMenu } from '@/features/auth/components/UserMenu'
 import { TeamSwitcher } from '@/features/teams/components/TeamSwitcher'
 import { useCurrentTeam } from '@/features/teams/hooks'
-import { getTeamNav, hasTeamIssues, hasTeamLearning, isNavActive, teamPath, workspacePath, type NavItem } from '@/features/teams/nav'
+import { getTeamNav, hasTeamIssues, hasTeamLearning, isNavActive, teamPath, workspaceDefaultPath, workspacePath, type NavItem } from '@/features/teams/nav'
 import { collectionTypeOrder, workspaceTypeOrder, workspaceTypes } from '@/features/teams/permissions'
 import { useCollectionView } from '@/features/collections/hooks'
 import { rememberCollectionView } from '@/features/collections/view'
@@ -143,7 +143,7 @@ export function AppSidebar({ sidebarWidth }: { sidebarWidth: SidebarWidth }) {
               </SidebarGroupLabel>
               <SidebarMenu>
                 {shown.map((workspace) => {
-                  const to = workspacePath(team.slug, workspace.id)
+                  const to = workspaceDefaultPath(team.slug, workspace)
                   const Icon = workspaceTypes[workspace.type].icon
                   const starred = isStarred(workspace.id)
                   return (
@@ -158,7 +158,8 @@ export function AppSidebar({ sidebarWidth }: { sidebarWidth: SidebarWidth }) {
                           !starred &&
                             'md:group-has-data-[sidebar=menu-action]/menu-item:pr-2 md:group-hover/menu-item:group-has-data-[sidebar=menu-action]/menu-item:pr-8 md:group-focus-within/menu-item:group-has-data-[sidebar=menu-action]/menu-item:pr-8',
                         )}
-                        isActive={matchPath({ path: to, end: false }, pathname) !== null}
+                        // Active on any of its pages, not only the one the link opens (Issues for projects).
+                        isActive={matchPath({ path: workspacePath(team.slug, workspace.id), end: false }, pathname) !== null}
                       >
                         <Link to={to} onClick={close}>
                           <Icon />
