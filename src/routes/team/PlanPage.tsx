@@ -7,10 +7,10 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { PersonAvatar } from '@/components/PersonRow'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useAuth } from '@/features/auth/hooks'
-import { createDiagram, teamDiagramsQuery } from '@/features/diagrams/api'
-import { createDocument, documentQuery, teamDocsQuery, updateDocument, type Doc } from '@/features/docs/api'
+import { createDiagram, deleteDiagram, teamDiagramsQuery } from '@/features/diagrams/api'
+import { createDocument, deleteDocument, documentQuery, teamDocsQuery, updateDocument, type Doc } from '@/features/docs/api'
 import { teamIssuesQuery, type IssueStatus, type TeamIssue } from '@/features/issues/api'
 import { DueDatePicker } from '@/features/issues/components/DueDatePicker'
 import type { CreateIssueDialogProps } from '@/features/issues/components/CreateIssueDialog'
@@ -20,6 +20,7 @@ import { TeamIssueRow } from '@/features/issues/components/TeamIssueRow'
 import { useHubProjects } from '@/features/issues/hub/hooks'
 import { useUpdateTeamIssue } from '@/features/issues/hooks'
 import { compareIssues, isClosed, issueIdentifier, statusLabel } from '@/features/issues/meta'
+import { subIssueStats } from '@/features/issues/sub-issues'
 import { planFiles, planKeys, planQuery, teamPlansQuery, type Plan, type PlanDetail, type PlanStatus } from '@/features/plans/api'
 import { FileStack, NewFileButton, type StackItem } from '@/features/plans/components/FileStack'
 import { PlanProjectPickerDialog } from '@/features/plans/components/PlanProjectPickerDialog'
@@ -30,10 +31,10 @@ import { PLAN_STATUS_ORDER, planStatusLabel, planStatusTile } from '@/features/p
 import { planProgress } from '@/features/plans/progress'
 import { teamMembersQuery, type TeamMember } from '@/features/teams/api'
 import { useCurrentTeam } from '@/features/teams/hooks'
-import { diagramPath, docPath, filesPath, hubPlansPath, issuePath } from '@/features/teams/nav'
+import { diagramPath, docPath, filesPath, hubPlansPath, issuePath, planPath } from '@/features/teams/nav'
 import { errorMessage } from '@/lib/errors'
 import { formatShortDate, timeAgo } from '@/lib/format'
-import { ownSave } from '@/lib/realtime'
+import { ownSave, ownWrite } from '@/lib/realtime'
 import { cn } from '@/lib/utils'
 import { useOthersTyping } from '@/hooks/use-others-typing'
 import { preloadable } from '@/lib/preloadable'
@@ -121,9 +122,10 @@ const BAR: [IssueStatus, string][] = [
  * (the Brief, the Whiteboard and whatever else is in its folder in Files), the issues nobody has taken
  * yet (Up for grabs, with Assign to me), its issues by person, and a details panel on the right
  * (progress, status, lead, dates, people, projects) that closes with ✕; it starts open and the choice
- * isn't remembered. Its lead, its creator and group owners/admins edit and delete it; everyone in the
- * group edits its files. The Brief's full text loads only when its inline editor is opened; the page
- * otherwise uses the hub's cached lists and `planLoader` data.
+ * isn't remembered. Its lead, its creator and group owners/admins edit and delete it. The Brief is
+ * group-editable; its linked Whiteboard is editable by those same Plan roles. The Brief's full text
+ * loads only when its inline editor is opened; the page otherwise uses the hub's cached lists and
+ * `planLoader` data.
  */
 export function PlanPage() {
   const { planId = '' } = useParams()
@@ -187,6 +189,12 @@ function PlanDetails({ plan, issues, people, plans, canEdit }: { plan: PlanDetai
   const showProject = projects.length > 1
   const byPerson = new Map<string, TeamIssue[]>()
   for (const issue of issues) if (issue.assignee_id) byPerson.set(issue.assignee_id, [...(byPerson.get(issue.assignee_id) ?? []), issue])
+  const childrenByParent = new Map<string, TeamIssue[]>()
+  for (const issue of issues) {
+    if (issue.parent_id) childrenByParent.set(issue.parent_id, [...(childrenByParent.get(issue.parent_id) ?? []), issue])
+  }
+  for (const children of childrenByParent.values()) children.sort(compareIssues)
+  const subIssues = subIssueStats(issues)
 
   const [panelOpen, setPanelOpen] = useState(true)
   const subtitle = [
@@ -272,6 +280,11 @@ function PlanDetails({ plan, issues, people, plans, canEdit }: { plan: PlanDetai
                   <Link to={issuePath(team.slug, issue.workspace.id, issue.number)} className="min-w-0 flex-1 truncate text-sm hover:underline">
                     {issue.title}
                   </Link>
+                  <PlanSubIssuesDropdown
+                    issue={issue}
+                    subIssues={childrenByParent.get(issue.id) ?? []}
+                    progress={subIssues.get(issue.id)}
+                  />
                   {showProject && <span className="hidden shrink-0 text-xs text-muted-foreground sm:block">{issue.workspace.title}</span>}
                   {canTake(issue) && (
                     <Button
@@ -322,11 +335,19 @@ function PlanDetails({ plan, issues, people, plans, canEdit }: { plan: PlanDetai
                         <TeamIssueRow
                           key={issue.id}
                           issue={issue}
+                          subIssues={subIssues.get(issue.id)}
                           teamSlug={team.slug}
                           userId={user.id}
                           showProject={showProject}
                           plans={plans}
                           update={(i, patch) => updateIssue.mutate({ issue: i, patch })}
+                          subIssuesControl={
+                            <PlanSubIssuesDropdown
+                              issue={issue}
+                              subIssues={childrenByParent.get(issue.id) ?? []}
+                              progress={subIssues.get(issue.id)}
+                            />
+                          }
                         />
                       ))}
                     </div>
@@ -381,6 +402,44 @@ function PlanDetails({ plan, issues, people, plans, canEdit }: { plan: PlanDetai
         </Suspense>
       )}
     </div>
+  )
+}
+
+function PlanSubIssuesDropdown({
+  issue,
+  subIssues,
+  progress,
+}: {
+  issue: TeamIssue
+  subIssues: TeamIssue[]
+  progress: { done: number; total: number } | undefined
+}) {
+  if (subIssues.length === 0 || !progress) return null
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-label={`Show sub-issues for ${issueIdentifier(issue.workspace.issue_key, issue.number)}`}
+          title="Show sub-issues"
+          className="relative z-10 shrink-0 rounded-full border px-1.5 font-mono text-[10px] text-muted-foreground hover:bg-muted hover:text-foreground"
+        >
+          {progress.done}/{progress.total}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-80">
+        <DropdownMenuLabel>Sub-issues</DropdownMenuLabel>
+        {subIssues.map((child) => (
+          <DropdownMenuItem key={child.id} onSelect={(event) => event.preventDefault()}>
+            <span className="shrink-0 font-mono text-xs text-muted-foreground">
+              {issueIdentifier(child.workspace.issue_key, child.number)}
+            </span>
+            <span className="min-w-0 flex-1 truncate">{child.title}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">{statusLabel[child.status]}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -547,11 +606,32 @@ function DateChip({ label, value, canEdit, onChange }: { label: string; value: s
 
 /** The plan's files as the 3D stack: its Brief first (4 lines of it), its Whiteboard, then the rest of its folder. */
 function PlanFiles({ plan }: { plan: PlanDetail }) {
-  const { team } = useCurrentTeam()
+  const { team, can } = useCurrentTeam()
+  const { user } = useAuth()
+  const canDeletePlanFiles = plan.lead_id === user.id || can.isAdmin
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [{ data: docs }, { data: boards }] = useSuspenseQueries({ queries: [teamDocsQuery(team.id), teamDiagramsQuery(team.id)] })
   const openBoard = useOpenPlanWhiteboard(team.id)
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; kind: 'doc' | 'diagram'; title: string } | null>(null)
+  const removeFile = useMutation({
+    mutationFn: async (target: NonNullable<typeof deleteTarget>) => {
+      ownWrite(target.kind === 'doc' ? 'documents' : 'diagrams', target.id, 15_000)
+      if (target.kind === 'doc') await deleteDocument(team.id, target.id)
+      else await deleteDiagram(target.id)
+    },
+    onSuccess: (_data, target) => {
+      if (target.kind === 'doc' && target.id === plan.brief_id) clearBriefDraft(target.id)
+      queryClient.removeQueries({ queryKey: [target.kind === 'doc' ? 'documents' : 'diagrams', target.id] })
+      void queryClient.invalidateQueries({ queryKey: ['documents', 'team', team.id] })
+      void queryClient.invalidateQueries({ queryKey: ['diagrams', 'team', team.id] })
+      void queryClient.invalidateQueries({ queryKey: planKeys.detail(plan.id) })
+      void queryClient.invalidateQueries({ queryKey: planKeys.team(team.id) })
+      toast.success(`${target.title} was deleted`)
+      setDeleteTarget(null)
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  })
   const [now] = useState(Date.now)
   const [draftRestore] = useState(() => {
     if (!plan.brief_id) return null
@@ -682,7 +762,10 @@ function PlanFiles({ plan }: { plan: PlanDetail }) {
     },
     onSuccess: ({ kind, id }) => {
       void queryClient.invalidateQueries({ queryKey: [kind === 'doc' ? 'documents' : 'diagrams', 'team', team.id] })
-      void navigate(kind === 'doc' ? docPath(team.slug, id) : diagramPath(team.slug, id))
+      void navigate(
+        kind === 'doc' ? docPath(team.slug, id) : diagramPath(team.slug, id),
+        kind === 'diagram' ? { state: { planReturnTo: planPath(team.slug, plan.id) } } : undefined,
+      )
     },
     onError: (error) => toast.error(errorMessage(error)),
   })
@@ -737,10 +820,37 @@ function PlanFiles({ plan }: { plan: PlanDetail }) {
             : {}),
         }]
       : []),
-    ...(board ? [{ key: board.id, kind: 'whiteboard' as const, title: board.title, meta: updated(board.updated_at), to: diagramPath(team.slug, board.id) }] : []),
+    ...(board
+      ? [{
+          key: board.id,
+          kind: 'whiteboard' as const,
+          title: board.title,
+          meta: updated(board.updated_at),
+          to: diagramPath(team.slug, board.id),
+          state: { planReturnTo: planPath(team.slug, plan.id) },
+          remove: canDeletePlanFiles ? { onClick: () => setDeleteTarget({ id: board.id, kind: 'diagram', title: board.title }) } : undefined,
+        }]
+      : []),
     ...[
-      ...docs.filter((d) => d.folder_id === plan.folder_id && d.id !== plan.brief_id).map((d) => ({ key: d.id, kind: 'doc' as const, title: d.title, meta: updated(d.updated_at), to: docPath(team.slug, d.id), at: d.updated_at })),
-      ...boards.filter((b) => b.folder_id === plan.folder_id && b.id !== plan.whiteboard_id).map((b) => ({ key: b.id, kind: 'whiteboard' as const, title: b.title, meta: updated(b.updated_at), to: diagramPath(team.slug, b.id), at: b.updated_at })),
+      ...docs.filter((d) => d.folder_id === plan.folder_id && d.id !== plan.brief_id).map((d) => ({
+        key: d.id,
+        kind: 'doc' as const,
+        title: d.title,
+        meta: updated(d.updated_at),
+        to: docPath(team.slug, d.id),
+        remove: canDeletePlanFiles ? { onClick: () => setDeleteTarget({ id: d.id, kind: 'doc', title: d.title }) } : undefined,
+        at: d.updated_at,
+      })),
+      ...boards.filter((b) => b.folder_id === plan.folder_id && b.id !== plan.whiteboard_id).map((b) => ({
+        key: b.id,
+        kind: 'whiteboard' as const,
+        title: b.title,
+        meta: updated(b.updated_at),
+        to: diagramPath(team.slug, b.id),
+        state: { planReturnTo: planPath(team.slug, plan.id) },
+        remove: canDeletePlanFiles ? { onClick: () => setDeleteTarget({ id: b.id, kind: 'diagram', title: b.title }) } : undefined,
+        at: b.updated_at,
+      })),
     ].sort((a, b) => b.at.localeCompare(a.at)),
   ]
   if (items.length === 0) return null
@@ -755,7 +865,11 @@ function PlanFiles({ plan }: { plan: PlanDetail }) {
               type="button"
               className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-dashed px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
               disabled={openBoard.isPending}
-              onClick={() => openBoard.mutate(plan.id, { onSuccess: (id) => void navigate(diagramPath(team.slug, id)) })}
+              onClick={() =>
+                openBoard.mutate(plan.id, {
+                  onSuccess: (id) => void navigate(diagramPath(team.slug, id), { state: { planReturnTo: planPath(team.slug, plan.id) } }),
+                })
+              }
             >
               <Presentation className="size-3.5" /> Start the whiteboard
             </button>
@@ -777,6 +891,17 @@ function PlanFiles({ plan }: { plan: PlanDetail }) {
           </DropdownMenu>
         }
       />
+      {deleteTarget && (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => !open && setDeleteTarget(null)}
+          title={`Delete “${deleteTarget.title}”?`}
+          description={`This ${deleteTarget.kind === 'doc' ? 'doc' : 'whiteboard'} is deleted for everyone who can see it. This can’t be undone.`}
+          confirmLabel={`Delete ${deleteTarget.kind === 'doc' ? 'doc' : 'whiteboard'}`}
+          pending={removeFile.isPending}
+          onConfirm={() => removeFile.mutate(deleteTarget)}
+        />
+      )}
     </>
   )
 }

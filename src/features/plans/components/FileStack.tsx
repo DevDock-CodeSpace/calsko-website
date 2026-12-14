@@ -1,4 +1,4 @@
-import { ArrowUpRight, ChevronLeft, ChevronRight, Copy, FileText, Pencil, Plus, Presentation } from 'lucide-react'
+import { ArrowUpRight, ChevronLeft, ChevronRight, Copy, FileText, Pencil, Plus, Presentation, Trash2 } from 'lucide-react'
 import { useRef, useState, type KeyboardEvent, type ReactNode, type WheelEvent } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -12,7 +12,9 @@ export type StackItem = {
   preview?: string
   meta: string
   to: string
+  state?: { planReturnTo: string }
   edit?: { onClick: () => void }
+  remove?: { onClick: () => void }
   quickEdit?: {
     value: string
     onChange: (value: string) => void
@@ -178,6 +180,7 @@ export function FileStack({ items, extra, newMenu }: { items: StackItem[]; extra
                   <>
                     <Link
                       to={item.to}
+                      state={item.state}
                       tabIndex={d === 0 ? 0 : -1}
                       onClick={(event) => {
                         if (!item.quickEdit?.onOpen()) event.preventDefault()
@@ -220,11 +223,23 @@ export function FileStack({ items, extra, newMenu }: { items: StackItem[]; extra
                     )}
                     <Link
                       to={item.to}
+                      state={item.state}
                       tabIndex={d === 0 ? 0 : -1}
                       className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-brand px-3.5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
                     >
                       Open <ArrowUpRight className="size-3.5" />
                     </Link>
+                    {item.remove && (
+                      <button
+                        type="button"
+                        aria-label={`Delete ${item.title}`}
+                        tabIndex={d === 0 ? 0 : -1}
+                        onClick={item.remove.onClick}
+                        className="inline-flex size-8 items-center justify-center rounded-lg border text-muted-foreground transition-colors hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    )}
                   </>
                 )}
               </div>
