@@ -13,6 +13,17 @@ export function folderPath(folderId: string | null, folders: DocFolder[]): DocFo
   return path
 }
 
+/**
+ * The plan's own folder (Plans → <plan>) this folder is, or sits in; undefined outside plans. Its name
+ * is the plan's. Files in it open only for the people working on the plan.
+ */
+export function planFolderOf(folderId: string | null, folders: DocFolder[]): DocFolder | undefined {
+  return folderPath(folderId, folders).find((f) => f.plan_id !== null)
+}
+
+/** Who works on a plan, said where a plan's files are shared (private.works_on_plan decides). */
+export const PLAN_PEOPLE = 'Its lead, whoever made the plan, and people in its projects and courses.'
+
 /** The folder's id plus every folder below it. */
 export function folderSubtree(folderId: string, folders: DocFolder[]): Set<string> {
   const ids = new Set([folderId])

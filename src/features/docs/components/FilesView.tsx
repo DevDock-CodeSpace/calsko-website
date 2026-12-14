@@ -17,7 +17,7 @@ import type { WorkspaceModule, WorkspaceType } from '@/features/workspaces/api'
 import { timeAgo } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { foldersQuery, teamDocsQuery, type DocFolder, type DocSummary } from '../api'
-import { folderPath } from '../folders'
+import { folderPath, planFolderOf } from '../folders'
 import { readFilesLocationState } from '../files-navigation'
 import { useCanEditDocs, useCanWriteDocs } from '../hooks'
 import { CreateDocDialog } from './CreateDocDialog'
@@ -325,9 +325,9 @@ function FlatList({
   const [query, setQuery] = useState(filesState?.filesSearch ?? '')
   const [sort, setSort] = useState(filesState?.filesSort ?? { by: 'updated', dir: 'desc' })
   const [creating, setCreating] = useState<'doc' | 'diagram' | null>(null)
-  // In one place, rows say which folder they're in (that place's folders, usually cached already).
-  const folders: DocFolder[] =
-    useQuery({ ...foldersQuery(team.id, placeWorkspace ?? null), enabled: placeWorkspace !== undefined }).data ?? []
+  // In one place, rows say which folder they're in; everywhere, which plan a group-level file belongs
+  // to. Both read that place's folders (the group's when everywhere), usually cached by the loader.
+  const folders: DocFolder[] = useQuery(foldersQuery(team.id, placeWorkspace ?? null)).data ?? []
   const everywhere = placeWorkspace === undefined
   /** " · in Week 1 › Notes" for something in a folder; nothing at the top of the place. */
   const placeOf = (folderId: string | null) => {
@@ -443,7 +443,7 @@ function FlatList({
                   </span>
                   {everywhere ? (
                     <span className="hidden min-w-0 md:block">
-                      <DocScope doc={item} />
+                      <DocScope doc={item} plan={planFolderOf(item.folder_id, folders)?.name} />
                     </span>
                   ) : (
                     <span className="hidden min-w-0 items-center gap-2 md:flex">

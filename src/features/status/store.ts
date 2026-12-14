@@ -27,6 +27,11 @@ export function useUserStatus(userId: string | null | undefined): Status {
   return useSyncExternalStore(subscribe, () => (userId ? (byUser.get(userId) ?? 'offline') : 'offline'))
 }
 
+/** Whether any of these people is in a call right now (one boolean, so the caller re-renders only when it flips). */
+export function useAnyInCall(userIds: readonly string[]): boolean {
+  return useSyncExternalStore(subscribe, () => userIds.some((id) => byUser.get(id) === 'call'))
+}
+
 /** The status this person picked in this browser. */
 export function useChosenStatus(): ChosenStatus {
   return useSyncExternalStore(onChosenChange, readChosen)

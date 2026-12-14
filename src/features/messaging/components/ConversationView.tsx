@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { AvatarStack } from '@/components/PersonRow'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useAuth } from '@/features/auth/hooks'
+import { useAuth, useUserIdentity } from '@/features/auth/hooks'
 import type { TeamMember } from '@/features/teams/api'
 import { useOthersTyping } from '@/hooks/use-others-typing'
 import {
@@ -32,6 +32,7 @@ import { sameBot } from '../bot'
 import { useSendMessage, useSetNotificationMode } from '../hooks'
 import { displayName, formatDay, GROUP_WINDOW_MS, isPendingMessage, sameDay } from '../names'
 import { AddGroupMemberDialog } from './AddGroupMemberDialog'
+import { ConversationCallButton } from './ConversationCallButton'
 import { MessageComposer } from './MessageComposer'
 import { MessageItem } from './MessageItem'
 import { logError } from '@/lib/error-tracking'
@@ -72,11 +73,13 @@ function groupBy<T>(rows: T[], key: (row: T) => string | null) {
 
 export function ConversationView({ conversationId, kind, description, teamId, teamSlug, isGroup, title, muted, people, targetMessageId, onTargetHandled }: Props) {
   const { user } = useAuth()
+  const identity = useUserIdentity()
   const queryClient = useQueryClient()
   const [limit, setLimit] = useState(PAGE_SIZE)
   const messagesResult = useQuery({ ...messagesQuery(conversationId, limit), placeholderData: keepPreviousData })
   const messages = messagesResult.data ?? NONE
-  const members = useQuery(conversationMembersQuery(conversationId)).data ?? NONE
+  const membersResult = useQuery(conversationMembersQuery(conversationId))
+  const members = membersResult.data ?? NONE
   const pins = useQuery(pinsQuery(conversationId)).data ?? NONE
   // One request each for the whole conversation (not per message), grouped here.
   const reactions = useQuery(conversationReactionsQuery(conversationId)).data ?? NONE
@@ -104,6 +107,18 @@ export function ConversationView({ conversationId, kind, description, teamId, te
   const retryId = useRef<string | null>(null)
   const setMode = useSetNotificationMode(conversationId)
   const { others, markTyping } = useOthersTyping(`messages:${conversationId}`, true)
+  // A call's title in Meetings: a DM names both people (the chat's title is the other person's name).
+  const callTitle = kind === 'dm' ? `Call: ${identity.name} and ${displayName(title)}` : `Call: ${displayName(title)}`
+  const memberIds = useMemo(() => members.map((member) => member.user_id), [members])
+  // Posted when a call starts, so the others are notified like for any message (unread, bell, email).
+  const postCallStarted = () =>
+    send.mutate({
+      clientId: crypto.randomUUID(),
+      content: '📞 Started a call',
+      body: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '📞 Started a call' }] }] },
+      mentionIds: [],
+      files: [],
+    })
 
   // --- scrolling: stay at the bottom while reading the latest, otherwise offer a jump ---
   const scroller = useRef<HTMLDivElement>(null)
@@ -267,6 +282,17 @@ export function ConversationView({ conversationId, kind, description, teamId, te
           <h2 className="truncate text-sm font-semibold">{displayName(title)}</h2>
           <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
         </div>
+        {kind !== 'channel' && (
+          <ConversationCallButton
+            conversationId={conversationId}
+            teamId={teamId}
+            teamSlug={teamSlug}
+            callTitle={callTitle}
+            memberIds={memberIds}
+            ready={membersResult.isSuccess}
+            onStarted={postCallStarted}
+          />
+        )}
         <div className="ml-auto flex items-center gap-1">
           {participants.length > 0 && <AvatarStack people={participants.map((person) => person.profile ?? { display_name: null, avatar_url: null })} max={4} />}
           <Button variant="ghost" size="sm" className="text-muted-foreground" disabled={setMode.isPending} onClick={() => setMode.mutate(muted ? 'mentions' : 'muted')} aria-pressed={muted} title={muted ? 'Turn notifications back on' : 'Mute this conversation'}>

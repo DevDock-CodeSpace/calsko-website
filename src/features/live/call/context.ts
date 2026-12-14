@@ -14,6 +14,8 @@ export type ActiveCall = {
   email: string
   /** Where the floating "return" button goes (the session's page). */
   returnTo: string
+  /** Set for a call started or joined from a direct or group chat: that chat shows "In call". */
+  conversationId?: string
 }
 
 export type LiveCallValue = {

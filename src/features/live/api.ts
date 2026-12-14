@@ -5,6 +5,7 @@ import type { WorkspaceType } from '@/features/workspaces/api'
 import { DataError, requireAffected, toDataError } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
 import { logError } from '@/lib/error-tracking'
+import { LATE_JOIN_MS } from './time'
 
 // Meetings (live_sessions): scheduled Jitsi (JaaS) calls. Same scope model and access
 // rules as docs (workspace_id null = group-wide): readers see and join, writers
@@ -32,6 +33,7 @@ export type LiveSession = {
   id: string
   team_id: string
   workspace_id: string | null
+  conversation_id: string | null
   title: string
   description: string | null
   starts_at: string
@@ -51,7 +53,7 @@ const RSVP_COLUMNS = ', rsvps:live_session_rsvps(user_id, status, updated_at, pr
 
 // room_name is left out: the browser only gets it with a JaaS token.
 const COLUMNS =
-  'id, team_id, workspace_id, title, description, starts_at, ends_at, calendar_event_id, series_id, created_by, created_at, updated_at, author:profiles!live_sessions_created_by_fkey(display_name, avatar_url), workspace:workspaces!live_sessions_workspace_team_fkey(id, title, type)'
+  'id, team_id, workspace_id, conversation_id, title, description, starts_at, ends_at, calendar_event_id, series_id, created_by, created_at, updated_at, author:profiles!live_sessions_created_by_fkey(display_name, avatar_url), workspace:workspaces!live_sessions_workspace_team_fkey(id, title, type)'
 
 /** The single-meeting select: the same columns plus the embedded replies. */
 const SESSION_COLUMNS = `${COLUMNS}${RSVP_COLUMNS}`
@@ -178,6 +180,30 @@ export async function fetchSeriesSessions(seriesId: string): Promise<LiveSession
 export const seriesSessionsQuery = (seriesId: string) =>
   queryOptions({ queryKey: ['live', 'series', seriesId], queryFn: () => fetchSeriesSessions(seriesId) })
 
+export type ConversationCall = { id: string; title: string; starts_at: string; ends_at: string }
+
+/**
+ * The newest call of a direct or group chat that can still be joined (the window jaas-token allows), or
+ * null. The chat reads it only while someone else in it is in a call, so an idle chat costs nothing;
+ * a new call refreshes it through `live_session_events`.
+ */
+export const conversationCallQuery = (conversationId: string) =>
+  queryOptions({
+    queryKey: ['live', 'conversation-call', conversationId],
+    queryFn: async (): Promise<ConversationCall | null> => {
+      const { data, error } = await supabase
+        .from('live_sessions')
+        .select('id, title, starts_at, ends_at')
+        .eq('conversation_id', conversationId)
+        .gt('ends_at', new Date(Date.now() - LATE_JOIN_MS).toISOString())
+        .order('starts_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+      if (error) throw toDataError('load the call', error)
+      return data
+    },
+  })
+
 // -------------------------------------------------------------- mutations
 
 export type LiveSessionInput = {
@@ -204,6 +230,30 @@ export async function createLiveSession(
     .select('id')
     .single()
   if (error) throw toDataError('schedule the meeting', error, writeErrors)
+  return data
+}
+
+/** Starts an immediate call for the active members of a direct or group chat. */
+export async function startConversationCall(input: { teamId: string; conversationId: string; title: string }): Promise<{ id: string }> {
+  const startsAt = new Date()
+  const { data, error } = await supabase
+    .from('live_sessions')
+    .insert({
+      team_id: input.teamId,
+      workspace_id: null,
+      conversation_id: input.conversationId,
+      title: input.title.trim(),
+      description: null,
+      starts_at: startsAt.toISOString(),
+      ends_at: new Date(startsAt.getTime() + 60 * 60_000).toISOString(),
+    })
+    .select('id')
+    .single()
+  if (error) {
+    throw toDataError('start the call', error, {
+      '42501': 'You can only start calls in an active direct or group Chat.',
+    })
+  }
   return data
 }
 

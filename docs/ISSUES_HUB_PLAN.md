@@ -31,9 +31,12 @@ Rule of thumb: a new **project** is for different people, code or sprints; a new
 
 ## Plan files
 
-Files has a group-wide **Plans** folder with one folder per plan, named and renamed with it. A plan starts with a **Brief** doc
-(its description) and a **Whiteboard**. Everyone in the group edits the Brief; the Plan's lead and creator, group owners/admins,
-and Developers of workspaces with issues in the Plan can edit its Whiteboard. Developers can't delete the Whiteboard or Plan.
+Files has a **Plans** folder with one folder per plan, named and renamed with it. A plan starts with a **Brief** doc
+(its description) and a **Whiteboard**. A plan's files open only for the people working on it (WA-196, 2026-12-14): its lead and
+creator, group owners/admins, people who can open a project or course with issues in the plan, whoever made a file, and people a
+file is shared with. Nobody else sees them, and the Plans folder shows only to people working on a plan. Those people edit the
+Brief; the Plan's lead and creator, group owners/admins, and Developers of workspaces with issues in the Plan can edit its
+Whiteboard (the others see it View only). Developers can't delete the Whiteboard or Plan.
 Plan folders can't be renamed, moved or deleted by hand.
 Deleting a plan deletes its folder and everything in it, after a warning; its issues stay, without a plan.
 

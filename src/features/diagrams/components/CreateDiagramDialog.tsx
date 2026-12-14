@@ -12,12 +12,15 @@ import { useCanWriteDiagrams } from '../hooks'
 export function CreateDiagramDialog({
   workspaceId,
   folderId,
+  planName,
   groupWide = false,
   open,
   onOpenChange,
 }: {
   workspaceId?: string
   folderId?: string | null
+  /** The folder is (in) this plan's: say who opens it. */
+  planName?: string
   /** Fix the scope to group-wide (Files with the group's own place picked). */
   groupWide?: boolean
   open?: boolean
@@ -30,6 +33,7 @@ export function CreateDiagramDialog({
       placeholder="System architecture"
       workspaceId={workspaceId}
       groupWideOnly={!workspaceId && (groupWide || !!folderId)}
+      planName={planName}
       canWrite={useCanWriteDiagrams()}
       create={(input) => createDiagram({ ...input, folderId: folderId ?? null })}
       queryKeys={[['diagrams', 'team'], ['diagrams', 'workspace']]}

@@ -1,7 +1,8 @@
 -- The linked Plan Whiteboard is editable by its lead, creator, team admins,
 -- and Developers in workspaces with Plan issues. Developers can edit but cannot
--- delete the board or Plan. Other Plan-folder whiteboards keep their existing
--- team-wide edit behavior.
+-- delete the board or Plan. Other people in those workspaces see it View only, and
+-- edit the Plan folder's other whiteboards. People outside the Plan don't see its
+-- files at all (20261214083754_plan_files_for_plan_people).
 --
 -- Run against a local or rehearsal database, never production:
 --   psql "<dev or local url>" -v ON_ERROR_STOP=1 -f supabase/tests/plan_whiteboard_access.sql
@@ -17,6 +18,7 @@ declare
   v_member              uuid := gen_random_uuid();
   v_developer           uuid := gen_random_uuid();
   v_unrelated_developer uuid := gen_random_uuid();
+  v_project_member      uuid := gen_random_uuid();
   v_team                uuid := gen_random_uuid();
   v_plan                uuid := gen_random_uuid();
   v_collection          uuid := gen_random_uuid();
@@ -35,7 +37,7 @@ begin
   insert into auth.users (id, instance_id, aud, role, email, raw_user_meta_data)
   select u, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
          'plan-whiteboard-check-' || u || '@example.test', '{}'::jsonb
-    from unnest(array[v_owner, v_admin, v_lead, v_creator, v_member, v_developer, v_unrelated_developer]) as u;
+    from unnest(array[v_owner, v_admin, v_lead, v_creator, v_member, v_developer, v_unrelated_developer, v_project_member]) as u;
 
   insert into public.teams (id, name, slug, type, created_by)
   values (v_team, 'Plan whiteboard check', 'plan-whiteboard-' || left(v_team::text, 8), 'general', v_owner);
@@ -45,7 +47,8 @@ begin
   insert into public.team_members (team_id, user_id, role)
   values (v_team, v_admin, 'admin'),
          (v_team, v_lead, 'member'), (v_team, v_creator, 'member'), (v_team, v_member, 'member'),
-         (v_team, v_developer, 'member'), (v_team, v_unrelated_developer, 'member');
+         (v_team, v_developer, 'member'), (v_team, v_unrelated_developer, 'member'),
+         (v_team, v_project_member, 'member');
 
   insert into public.workspace_collections (id, team_id, name, type, created_by)
   values (v_collection, v_team, 'Development', 'development', v_owner);
@@ -55,6 +58,7 @@ begin
     (v_unrelated_space, v_team, 'Unrelated Space', 'general', v_owner, v_collection);
   insert into public.workspace_members (workspace_id, user_id, role)
   values (v_developer_space, v_developer, 'developer'),
+         (v_developer_space, v_project_member, 'member'),
          (v_unrelated_space, v_unrelated_developer, 'developer');
 
   perform set_config('devdock.plan_whiteboard', 'on', true);
@@ -79,16 +83,22 @@ begin
       ('lead',    v_lead,    true,  3::smallint, 1),
       ('creator', v_creator, true,  3::smallint, 1),
       ('developer', v_developer, true, 3::smallint, 1),
-      ('member',  v_member,  false, 1::smallint, 0),
-      ('unrelated developer', v_unrelated_developer, false, 1::smallint, 0)
+      ('project member', v_project_member, false, 1::smallint, 0),
+      ('member outside the plan', v_member, false, 0::smallint, 0),
+      ('unrelated developer', v_unrelated_developer, false, 0::smallint, 0)
     ) as t(person, user_id, editable, access_level, rows_expected)
   loop
     perform set_config('request.jwt.claims',
       json_build_object('role', 'authenticated', 'sub', r.user_id)::text, true);
     execute 'set local role authenticated';
 
+    -- Unseen counts as level 0 and not editable.
+    v_editable := false;
+    v_level := 0;
     execute 'select public.plan_whiteboard_editable(d), public.access_level(d) from public.diagrams d where d.id = $1'
       into v_editable, v_level using v_board;
+    v_editable := coalesce(v_editable, false);
+    v_level := coalesce(v_level, 0);
     execute 'with u as (update public.diagrams set data = jsonb_build_object(''editor'', $2) where id = $1 returning 1) select count(*) from u'
       into v_rows using v_board, r.person;
     execute 'reset role';
@@ -107,14 +117,26 @@ begin
 
   -- The restriction is only for the Plan's linked board, not every whiteboard in its folder.
   perform set_config('request.jwt.claims',
-    json_build_object('role', 'authenticated', 'sub', v_member)::text, true);
+    json_build_object('role', 'authenticated', 'sub', v_project_member)::text, true);
   execute 'set local role authenticated';
   execute 'with u as (update public.diagrams set title = title || ''!'' where id = $1 returning 1) select count(*) from u'
     into v_rows using v_other;
   execute 'reset role';
   v_checks := v_checks + 1;
   if v_rows <> 1 then
-    v_fail := v_fail || 'ordinary team member could not edit a different whiteboard in the Plan folder';
+    v_fail := v_fail || text 'project member could not edit a different whiteboard in the Plan folder';
+  end if;
+
+  -- Someone outside the Plan can't edit it either (they can't see it).
+  perform set_config('request.jwt.claims',
+    json_build_object('role', 'authenticated', 'sub', v_member)::text, true);
+  execute 'set local role authenticated';
+  execute 'with u as (update public.diagrams set title = title || ''!'' where id = $1 returning 1) select count(*) from u'
+    into v_rows using v_other;
+  execute 'reset role';
+  v_checks := v_checks + 1;
+  if v_rows <> 0 then
+    v_fail := v_fail || text 'member outside the Plan edited a whiteboard in the Plan folder';
   end if;
 
   -- A qualifying Developer can edit, but cannot delete the Whiteboard or the Plan.
