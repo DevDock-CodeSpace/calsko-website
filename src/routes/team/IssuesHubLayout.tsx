@@ -4,6 +4,8 @@ import { useState } from 'react'
 import { Link, matchPath, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { NameDialog } from '@/components/NameDialog'
 import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAuth } from '@/features/auth/hooks'
 import { useCollectionView } from '@/features/collections/hooks'
@@ -17,6 +19,8 @@ import { useCurrentTeam } from '@/features/teams/hooks'
 import { hasTeamIssues, hubPlansPath, hubSettingsPath, hubSprintsPath, hubViewsPath, issuesPath, planPath, teamIssuesPath } from '@/features/teams/nav'
 import { cn } from '@/lib/utils'
 
+const WHOLE_GROUP = 'group'
+
 /**
  * Sidebar → Issues: the Issues hub (docs/ISSUES_HUB_PLAN.md). Everything about issues starts here:
  * My issues (the default: your own work first), Plans, Sprints and Views, with underlined tabs like a
@@ -27,7 +31,9 @@ import { cn } from '@/lib/utils'
 export function IssuesHubLayout() {
   const { user } = useAuth()
   const { team } = useCurrentTeam()
-  const { collection, workspaces, inView } = useCollectionView()
+  const { collection, workspaces, inView, home } = useCollectionView()
+  // A new plan is for the collection being looked at (when one is in it), unless chosen otherwise.
+  const [planFor, setPlanFor] = useState<string>(WHOLE_GROUP)
   const projects = useHubProjects()
   const navigate = useNavigate()
   const { pathname } = useLocation()
@@ -35,7 +41,7 @@ export function IssuesHubLayout() {
   const [planDialog, setPlanDialog] = useState(false)
   // Counts for the tabs, from what the loader already fetched (no request of their own).
   const issues = useQuery(teamIssuesQuery(team.id)).data
-  const plans = useQuery(teamPlansQuery(team.id)).data
+  const plans = useQuery(teamPlansQuery(team.id)).data?.filter((p) => inView(null, p.collection_id))
   const where = collection ? collection.name : team.name
 
   if (!hasTeamIssues(collection?.type ?? team.type, workspaces)) {
@@ -76,7 +82,10 @@ export function IssuesHubLayout() {
           )}
           {/* One main action per tab (owner's choice): New plan on Plans, New issue everywhere else. */}
           {onPlans ? (
-            <Button size="sm" onClick={() => setPlanDialog(true)}>
+            <Button size="sm" onClick={() => {
+                setPlanFor(home?.id ?? WHOLE_GROUP)
+                setPlanDialog(true)
+              }}>
               <Plus /> New plan
             </Button>
           ) : (
@@ -124,10 +133,28 @@ export function IssuesHubLayout() {
           submitLabel="Create plan"
           placeholder="Plan name"
           onSubmit={async (name) => {
-            const planId = await createPlan.mutateAsync(name)
+            const planId = await createPlan.mutateAsync({ name, collectionId: planFor === WHOLE_GROUP ? null : planFor })
             void navigate(planPath(team.slug, planId))
           }}
-        />
+        >
+          {home && (
+            <div className="space-y-1.5">
+              <Label htmlFor="plan-for">Who sees it</Label>
+              <Select value={planFor} onValueChange={setPlanFor}>
+                <SelectTrigger id="plan-for" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={home.id}>Everyone in {home.name}</SelectItem>
+                  <SelectItem value={WHOLE_GROUP}>Everyone in the group</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                {planFor === WHOLE_GROUP ? 'Every collection included.' : `And anyone working on it, in ${home.name} or not.`}
+              </p>
+            </div>
+          )}
+        </NameDialog>
       )}
     </>
   )

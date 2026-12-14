@@ -52,3 +52,12 @@ export function pickCollection(available: Collection[], remembered: string | nul
     null
   )
 }
+
+/**
+ * Whether someone is in a collection: owners/admins, the people it lists and the members of its
+ * workspaces (as the database's private.user_in_collection). Only they see the group-level files,
+ * channels, meetings and plans put in it, and only they can put things there.
+ */
+export function inCollection(collection: Pick<Collection, 'peopleIds'>, userId: string, isAdmin: boolean): boolean {
+  return isAdmin || collection.peopleIds.includes(userId)
+}

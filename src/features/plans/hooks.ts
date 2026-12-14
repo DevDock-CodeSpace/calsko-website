@@ -7,7 +7,7 @@ import { createPlan, deletePlan, planKeys, planWhiteboard, updatePlan, type Plan
 export function useCreatePlan(teamId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (name: string) => createPlan(teamId, name),
+    mutationFn: ({ name, collectionId = null }: { name: string; collectionId?: string | null }) => createPlan(teamId, name, collectionId),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: planKeys.team(teamId) })
       // Its folder, Brief and Whiteboard are new in Files.

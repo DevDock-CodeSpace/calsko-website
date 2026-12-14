@@ -383,6 +383,7 @@ export type Database = {
       }
       conversations: {
         Row: {
+          collection_id: string | null
           created_at: string
           created_by: string
           description: string | null
@@ -394,6 +395,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          collection_id?: string | null
           created_at?: string
           created_by?: string
           description?: string | null
@@ -405,6 +407,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          collection_id?: string | null
           created_at?: string
           created_by?: string
           description?: string | null
@@ -416,6 +419,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "conversations_collection_fkey"
+            columns: ["collection_id", "team_id"]
+            isOneToOne: false
+            referencedRelation: "workspace_collections"
+            referencedColumns: ["id", "team_id"]
+          },
           {
             foreignKeyName: "conversations_created_by_fkey"
             columns: ["created_by"]
@@ -499,6 +509,7 @@ export type Database = {
       diagrams: {
         Row: {
           access: Database["public"]["Enums"]["file_access"]
+          collection_id: string | null
           created_at: string
           created_by: string | null
           data: Json
@@ -512,6 +523,7 @@ export type Database = {
         }
         Insert: {
           access?: Database["public"]["Enums"]["file_access"]
+          collection_id?: string | null
           created_at?: string
           created_by?: string | null
           data?: Json
@@ -525,6 +537,7 @@ export type Database = {
         }
         Update: {
           access?: Database["public"]["Enums"]["file_access"]
+          collection_id?: string | null
           created_at?: string
           created_by?: string | null
           data?: Json
@@ -537,6 +550,13 @@ export type Database = {
           workspace_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "diagrams_collection_fkey"
+            columns: ["collection_id", "team_id"]
+            isOneToOne: false
+            referencedRelation: "workspace_collections"
+            referencedColumns: ["id", "team_id"]
+          },
           {
             foreignKeyName: "diagrams_created_by_fkey"
             columns: ["created_by"]
@@ -577,6 +597,7 @@ export type Database = {
       doc_folders: {
         Row: {
           access: Database["public"]["Enums"]["file_access"]
+          collection_id: string | null
           created_at: string
           created_by: string | null
           depth: number
@@ -593,6 +614,7 @@ export type Database = {
         }
         Insert: {
           access?: Database["public"]["Enums"]["file_access"]
+          collection_id?: string | null
           created_at?: string
           created_by?: string | null
           depth: number
@@ -609,6 +631,7 @@ export type Database = {
         }
         Update: {
           access?: Database["public"]["Enums"]["file_access"]
+          collection_id?: string | null
           created_at?: string
           created_by?: string | null
           depth?: number
@@ -624,6 +647,13 @@ export type Database = {
           workspace_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "doc_folders_collection_fkey"
+            columns: ["collection_id", "team_id"]
+            isOneToOne: false
+            referencedRelation: "workspace_collections"
+            referencedColumns: ["id", "team_id"]
+          },
           {
             foreignKeyName: "doc_folders_created_by_fkey"
             columns: ["created_by"]
@@ -672,6 +702,7 @@ export type Database = {
         Row: {
           access: Database["public"]["Enums"]["file_access"]
           body: Json | null
+          collection_id: string | null
           content: string
           created_at: string
           created_by: string | null
@@ -686,6 +717,7 @@ export type Database = {
         Insert: {
           access?: Database["public"]["Enums"]["file_access"]
           body?: Json | null
+          collection_id?: string | null
           content?: string
           created_at?: string
           created_by?: string | null
@@ -700,6 +732,7 @@ export type Database = {
         Update: {
           access?: Database["public"]["Enums"]["file_access"]
           body?: Json | null
+          collection_id?: string | null
           content?: string
           created_at?: string
           created_by?: string | null
@@ -712,6 +745,13 @@ export type Database = {
           workspace_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "documents_collection_fkey"
+            columns: ["collection_id", "team_id"]
+            isOneToOne: false
+            referencedRelation: "workspace_collections"
+            referencedColumns: ["id", "team_id"]
+          },
           {
             foreignKeyName: "documents_created_by_fkey"
             columns: ["created_by"]
@@ -2143,6 +2183,7 @@ export type Database = {
       live_sessions: {
         Row: {
           calendar_event_id: string | null
+          collection_id: string | null
           conversation_id: string | null
           created_at: string
           created_by: string | null
@@ -2159,6 +2200,7 @@ export type Database = {
         }
         Insert: {
           calendar_event_id?: string | null
+          collection_id?: string | null
           conversation_id?: string | null
           created_at?: string
           created_by?: string | null
@@ -2175,6 +2217,7 @@ export type Database = {
         }
         Update: {
           calendar_event_id?: string | null
+          collection_id?: string | null
           conversation_id?: string | null
           created_at?: string
           created_by?: string | null
@@ -2190,6 +2233,13 @@ export type Database = {
           workspace_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "live_sessions_collection_fkey"
+            columns: ["collection_id", "team_id"]
+            isOneToOne: false
+            referencedRelation: "workspace_collections"
+            referencedColumns: ["id", "team_id"]
+          },
           {
             foreignKeyName: "live_sessions_conversation_team_fkey"
             columns: ["conversation_id", "team_id"]
@@ -2637,6 +2687,7 @@ export type Database = {
       plans: {
         Row: {
           brief_id: string | null
+          collection_id: string | null
           created_at: string
           created_by: string | null
           description: Json | null
@@ -2653,6 +2704,7 @@ export type Database = {
         }
         Insert: {
           brief_id?: string | null
+          collection_id?: string | null
           created_at?: string
           created_by?: string | null
           description?: Json | null
@@ -2669,6 +2721,7 @@ export type Database = {
         }
         Update: {
           brief_id?: string | null
+          collection_id?: string | null
           created_at?: string
           created_by?: string | null
           description?: Json | null
@@ -2690,6 +2743,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "documents"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "plans_collection_fkey"
+            columns: ["collection_id", "team_id"]
+            isOneToOne: false
+            referencedRelation: "workspace_collections"
+            referencedColumns: ["id", "team_id"]
           },
           {
             foreignKeyName: "plans_created_by_fkey"
@@ -3543,7 +3603,12 @@ export type Database = {
         }[]
       }
       create_channel: {
-        Args: { p_description?: string; p_name: string; p_team_id: string }
+        Args: {
+          p_collection_id?: string
+          p_description?: string
+          p_name: string
+          p_team_id: string
+        }
         Returns: string
       }
       create_chat_webhook: {
@@ -3602,6 +3667,7 @@ export type Database = {
       }
       create_live_series: {
         Args: {
+          p_collection_id?: string
           p_description: string
           p_duration_minutes: number
           p_starts: string[]
@@ -3616,7 +3682,7 @@ export type Database = {
         }[]
       }
       create_plan: {
-        Args: { p_name: string; p_team_id: string }
+        Args: { p_collection_id?: string; p_name: string; p_team_id: string }
         Returns: string
       }
       create_workspace: {

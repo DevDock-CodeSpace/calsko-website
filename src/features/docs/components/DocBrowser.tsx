@@ -58,9 +58,9 @@ import {
 import { folderPath, folderSubtree, planFolderOf } from '../folders'
 import { readFilesLocationState } from '../files-navigation'
 import { useCanWriteDocs } from '../hooks'
-import type { FileAccess } from '../sharing'
 import { useSelection } from '../useSelection'
 import { AccessChoice } from './AccessChoice'
+import { audienceFields, type Audience } from '../sharing'
 import { CreateDocDialog } from './CreateDocDialog'
 import { FileRowActions } from './FileRowActions'
 import { FILE_HEADER, FILE_ROW } from './fileGrid'
@@ -189,7 +189,12 @@ export function DocBrowser({
   // Who may make a diagram here. At a group's top level the new diagram may go in any workspace the
   // person writes in (the dialog asks); inside a folder or a workspace it's this scope's writers.
   const canWriteIn = useCanWriteDocs()
-  const { workspaces } = useCollectionView()
+  const { workspaces, home, collectionName } = useCollectionView()
+  // Group level: a folder's collection carries to what is made in it; at the top level, new things are
+  // for the collection being looked at (when one is in it), unless the dialog says otherwise.
+  const groupTop = workspaceId === null && !current
+  const folderCollection = workspaceId === null && current ? collectionName(current.collection_id) : undefined
+  const newFolderAudience: Audience = groupTop && home ? 'collection' : 'place'
   const canNewDiagram =
     diagramsEnabled &&
     (workspaceId !== null || current ? canWrite : canWriteIn(null) || workspaces.some((w) => canWriteIn(w.id)))
@@ -221,7 +226,7 @@ export function DocBrowser({
   const { user } = useAuth()
   const [naming, setNaming] = useState<{ mode: 'create' } | { mode: 'rename'; folder: DocFolder } | null>(null)
   // Who can open a new folder (chosen in the New folder dialog), and the folder being shared.
-  const [folderAccess, setFolderAccess] = useState<FileAccess>('place')
+  const [folderAccess, setFolderAccess] = useState<Audience>('place')
   const [sharingFolder, setSharingFolder] = useState<DocFolder | null>(null)
   const [moving, setMoving] = useState<DragItems | null>(null)
   const [deleting, setDeleting] = useState<DocFolder | null>(null)
@@ -526,7 +531,7 @@ export function DocBrowser({
                     )}
                     {canNewFolder && (canNewDoc || canNewDiagram) && <DropdownMenuSeparator />}
                     {canNewFolder && (
-                      <DropdownMenuItem onSelect={() => { setFolderAccess('place'); setNaming({ mode: 'create' }) }}>
+                      <DropdownMenuItem onSelect={() => { setFolderAccess(newFolderAudience); setNaming({ mode: 'create' }) }}>
                         <FolderPlus /> Folder
                       </DropdownMenuItem>
                     )}
@@ -673,10 +678,24 @@ export function DocBrowser({
       )}
 
       {creating === 'doc' && (
-        <CreateDocDialog workspaceId={workspaceId ?? undefined} folderId={current?.id ?? null} planName={currentPlan} open onOpenChange={(o) => !o && setCreating(null)} />
+        <CreateDocDialog
+          workspaceId={workspaceId ?? undefined}
+          folderId={current?.id ?? null}
+          planName={currentPlan}
+          folderCollection={folderCollection}
+          open
+          onOpenChange={(o) => !o && setCreating(null)}
+        />
       )}
       {creating === 'diagram' && (
-        <CreateDiagramDialog workspaceId={workspaceId ?? undefined} folderId={current?.id ?? null} planName={currentPlan} open onOpenChange={(o) => !o && setCreating(null)} />
+        <CreateDiagramDialog
+          workspaceId={workspaceId ?? undefined}
+          folderId={current?.id ?? null}
+          planName={currentPlan}
+          folderCollection={folderCollection}
+          open
+          onOpenChange={(o) => !o && setCreating(null)}
+        />
       )}
       <NameDialog
         key={naming ? (naming.mode === 'rename' ? `rename-${naming.folder.id}` : 'create') : 'name-closed'}
@@ -693,11 +712,22 @@ export function DocBrowser({
         placeholder="Week 1"
         onSubmit={async (name) => {
           if (naming?.mode === 'rename') await renameFolder(naming.folder.id, name)
-          else await createFolder({ teamId, workspaceId, parentId: current?.id ?? null, name, access: folderAccess })
+          else {
+            const fields = audienceFields(folderAccess, groupTop ? (home?.id ?? null) : null)
+            await createFolder({ teamId, workspaceId, parentId: current?.id ?? null, name, ...fields })
+          }
           await refresh()
         }}
       >
-        {naming?.mode === 'create' && <AccessChoice value={folderAccess} onChange={setFolderAccess} placeName={rootName} planName={currentPlan} />}
+        {naming?.mode === 'create' && (
+          <AccessChoice
+            value={folderAccess}
+            onChange={setFolderAccess}
+            placeName={folderCollection ?? rootName}
+            planName={currentPlan}
+            collectionName={groupTop ? home?.name : undefined}
+          />
+        )}
       </NameDialog>
       {sharingFolder && (
         <ShareDialog kind="folder" item={{ ...sharingFolder, title: sharingFolder.name }} open onOpenChange={(o) => !o && setSharingFolder(null)} />

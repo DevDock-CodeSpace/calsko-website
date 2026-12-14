@@ -34,6 +34,8 @@ export type LiveSession = {
   team_id: string
   workspace_id: string | null
   conversation_id: string | null
+  /** Group meetings only: the collection whose people see it (null: the whole group). */
+  collection_id: string | null
   title: string
   description: string | null
   starts_at: string
@@ -53,7 +55,7 @@ const RSVP_COLUMNS = ', rsvps:live_session_rsvps(user_id, status, updated_at, pr
 
 // room_name is left out: the browser only gets it with a JaaS token.
 const COLUMNS =
-  'id, team_id, workspace_id, conversation_id, title, description, starts_at, ends_at, calendar_event_id, series_id, created_by, created_at, updated_at, author:profiles!live_sessions_created_by_fkey(display_name, avatar_url), workspace:workspaces!live_sessions_workspace_team_fkey(id, title, type)'
+  'id, team_id, workspace_id, conversation_id, collection_id, title, description, starts_at, ends_at, calendar_event_id, series_id, created_by, created_at, updated_at, author:profiles!live_sessions_created_by_fkey(display_name, avatar_url), workspace:workspaces!live_sessions_workspace_team_fkey(id, title, type)'
 
 /** The single-meeting select: the same columns plus the embedded replies. */
 const SESSION_COLUMNS = `${COLUMNS}${RSVP_COLUMNS}`
@@ -87,25 +89,31 @@ export const MEETINGS_PAGE = 10
 
 /**
  * Whose meetings a list shows. In a group: `workspaceIds` narrows to the collection in
- * view (group-wide meetings always belong); null shows everything the caller can see.
+ * view (`collectionId`): its workspaces' meetings, and group meetings that are for the whole group or
+ * for that collection; null shows everything the caller can see.
  */
 export type MeetingsScope =
-  | { kind: 'team'; teamId: string; workspaceIds: string[] | null }
+  | { kind: 'team'; teamId: string; workspaceIds: string[] | null; collectionId: string | null }
   | { kind: 'workspace'; workspaceId: string }
 
 export type MeetingsPage = { rows: LiveSession[]; total: number; next: number | undefined }
 
 const scopeKey = (scope: MeetingsScope) =>
-  scope.kind === 'team' ? ['team', scope.teamId, scope.workspaceIds?.join(',') ?? 'all'] : ['workspace', scope.workspaceId]
+  scope.kind === 'team'
+    ? ['team', scope.teamId, scope.workspaceIds?.join(',') ?? 'all', scope.collectionId ?? 'any']
+    : ['workspace', scope.workspaceId]
 
 function scoped<Q extends { eq: (column: string, value: string) => Q; or: (filters: string) => Q }>(query: Q, scope: MeetingsScope): Q {
   if (scope.kind === 'workspace') return query.eq('workspace_id', scope.workspaceId)
   const team = query.eq('team_id', scope.teamId)
   if (!scope.workspaceIds) return team
   // Ids come from the cache (uuids), never from what someone typed.
+  const groupLevel = scope.collectionId
+    ? `and(workspace_id.is.null,or(collection_id.is.null,collection_id.eq.${scope.collectionId}))`
+    : 'workspace_id.is.null'
   return scope.workspaceIds.length === 0
-    ? team.or('workspace_id.is.null')
-    : team.or(`workspace_id.is.null,workspace_id.in.(${scope.workspaceIds.join(',')})`)
+    ? team.or(groupLevel)
+    : team.or(`${groupLevel},workspace_id.in.(${scope.workspaceIds.join(',')})`)
 }
 
 /**
@@ -215,13 +223,14 @@ export type LiveSessionInput = {
 
 /** created_by and room_name are set by the database; the scope can't change later. */
 export async function createLiveSession(
-  input: LiveSessionInput & { teamId: string; workspaceId: string | null },
+  input: LiveSessionInput & { teamId: string; workspaceId: string | null; collectionId?: string | null },
 ): Promise<{ id: string }> {
   const { data, error } = await supabase
     .from('live_sessions')
     .insert({
       team_id: input.teamId,
       workspace_id: input.workspaceId,
+      collection_id: input.workspaceId ? null : (input.collectionId ?? null),
       title: input.title.trim(),
       description: input.description.trim() || null,
       starts_at: input.startsAt,
@@ -262,6 +271,8 @@ export async function createLiveSeries(
   input: Omit<LiveSessionInput, 'startsAt' | 'endsAt'> & {
     teamId: string
     workspaceId: string | null
+    /** Group meetings: the collection whose people see them (null: the whole group). */
+    collectionId?: string | null
     starts: Date[]
     durationMinutes: number
   },
@@ -274,6 +285,8 @@ export async function createLiveSeries(
     p_description: input.description.trim(),
     p_starts: input.starts.map((d) => d.toISOString()),
     p_duration_minutes: input.durationMinutes,
+    // The generated type says string; the function takes null (the whole group).
+    p_collection_id: (input.workspaceId ? null : (input.collectionId ?? null)) as string,
   })
   if (error) throw toDataError('schedule the meetings', error, writeErrors)
   return data

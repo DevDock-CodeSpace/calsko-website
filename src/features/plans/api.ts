@@ -28,6 +28,8 @@ export type Plan = {
   whiteboard_id: string | null
   /** Lists only: the start of its Brief (public.brief_excerpt, computed in the same request; up to 160 characters). */
   brief_excerpt?: string | null
+  /** The collection whose people see it (and anyone working on it); null = the whole group. */
+  collection_id: string | null
 }
 /** One plan, with the start of its Brief (only its page needs it). */
 export type PlanDetail = Plan & {
@@ -43,7 +45,8 @@ export const planKeys = {
   detail: (planId: string) => ['plans', 'detail', planId] as const,
 }
 
-const PLAN_COLUMNS = 'id, team_id, name, status, lead_id, starts_on, target_on, created_by, created_at, updated_at, folder_id, brief_id, whiteboard_id'
+const PLAN_COLUMNS =
+  'id, team_id, name, status, lead_id, starts_on, target_on, created_by, created_at, updated_at, folder_id, brief_id, whiteboard_id, collection_id'
 
 /** Every plan in the group (small: one request; lists, pickers and chips all read it). */
 export const teamPlansQuery = (teamId: string) =>
@@ -87,11 +90,25 @@ const writeErrors = {
   '42501': 'Only the plan’s lead, whoever created it, and group owners/admins can change it.',
 }
 
-type PlanInput = { name: string; status?: PlanStatus; lead_id?: string | null; starts_on?: string | null; target_on?: string | null }
+type PlanInput = {
+  name: string
+  status?: PlanStatus
+  lead_id?: string | null
+  starts_on?: string | null
+  target_on?: string | null
+  collection_id?: string | null
+}
 
-/** New plan: the plan with its folder in Files, its Brief and its Whiteboard, in one call. Returns its id. */
-export async function createPlan(teamId: string, name: string): Promise<string> {
-  const { data, error } = await supabase.rpc('create_plan', { p_team_id: teamId, p_name: name.trim() })
+/**
+ * New plan: the plan with its folder in Files, its Brief and its Whiteboard, in one call. Returns its id.
+ * `collectionId`: only that collection's people (and whoever works on it) see it.
+ */
+export async function createPlan(teamId: string, name: string, collectionId: string | null = null): Promise<string> {
+  const { data, error } = await supabase.rpc('create_plan', {
+    p_team_id: teamId,
+    p_name: name.trim(),
+    p_collection_id: collectionId ?? undefined,
+  })
   if (error) throw toDataError('create the plan', error, writeErrors)
   return data
 }

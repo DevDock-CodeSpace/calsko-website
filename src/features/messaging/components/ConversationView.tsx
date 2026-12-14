@@ -48,6 +48,8 @@ type Props = {
   title: string
   muted: boolean
   people: TeamMember[]
+  /** A channel in a collection: its name, and the people who can read it (else the whole group). */
+  collection?: { name: string; people: TeamMember[] } | null
   /** A message to scroll to (from a link or a search result); `onTargetHandled` clears it. */
   targetMessageId?: string
   onTargetHandled: () => void
@@ -71,7 +73,7 @@ function groupBy<T>(rows: T[], key: (row: T) => string | null) {
   return map
 }
 
-export function ConversationView({ conversationId, kind, description, teamId, teamSlug, isGroup, title, muted, people, targetMessageId, onTargetHandled }: Props) {
+export function ConversationView({ conversationId, kind, description, teamId, teamSlug, isGroup, title, muted, people, collection, targetMessageId, onTargetHandled }: Props) {
   const { user } = useAuth()
   const identity = useUserIdentity()
   const queryClient = useQueryClient()
@@ -99,8 +101,11 @@ export function ConversationView({ conversationId, kind, description, teamId, te
     }),
     [reactions, attachments, replies],
   )
-  // A channel is for the whole group; DMs and groups are for their members.
-  const participants = useMemo(() => (kind === 'channel' ? people : people.filter((person) => members.some((member) => member.user_id === person.user_id))), [kind, people, members])
+  // A channel is for the whole group (or one collection's people); DMs and groups are for their members.
+  const participants = useMemo(
+    () => (kind === 'channel' ? (collection?.people ?? people) : people.filter((person) => members.some((member) => member.user_id === person.user_id))),
+    [kind, people, members, collection],
+  )
   const pinned = useMemo(() => new Set(pins.map((pin) => pin.message_id)), [pins])
 
   const send = useSendMessage(conversationId, teamId, limit)
@@ -269,7 +274,12 @@ export function ConversationView({ conversationId, kind, description, teamId, te
   }, [targetMessageId, messages, ready, giveUp, onTargetHandled, markRead])
   useEffect(() => () => window.clearTimeout(highlightTimer.current), [])
 
-  const subtitle = description || (kind === 'channel' ? `${people.length} members` : kind === 'dm' ? 'Direct message' : `${members.length} participant${members.length === 1 ? '' : 's'}`)
+  const subtitle = [
+    kind === 'channel' && collection ? `${collection.name} only` : null,
+    description || (kind === 'channel' ? `${participants.length} members` : kind === 'dm' ? 'Direct message' : `${members.length} participant${members.length === 1 ? '' : 's'}`),
+  ]
+    .filter(Boolean)
+    .join(' · ')
   const typingLine = others.length === 0 ? null : `${others.slice(0, 3).join(', ')} ${others.length === 1 ? 'is' : 'are'} typing…`
 
   return (

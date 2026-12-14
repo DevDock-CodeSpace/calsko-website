@@ -8,6 +8,13 @@ import type { TablesInsert } from '@/types/database.types'
 // it's shared with, and group owners/admins). The database decides; these only read and change it.
 
 export type FileAccess = 'place' | 'restricted'
+/** Who a new item is for: its place's people (or a collection's, at the group's top level), or only its maker. */
+export type Audience = FileAccess | 'collection'
+
+/** What to save for an audience: its access, and the collection (group level, top level only). */
+export function audienceFields(audience: Audience, collectionId: string | null): { access: FileAccess; collectionId: string | null } {
+  return { access: audience === 'restricted' ? 'restricted' : 'place', collectionId: audience === 'place' ? null : collectionId }
+}
 export type FileKind = 'doc' | 'diagram' | 'folder'
 export type ShareRole = 'viewer' | 'editor'
 export type FileShare = { id: string; user_id: string; role: ShareRole }
@@ -29,6 +36,16 @@ export const fileSharesQuery = (kind: FileKind, itemId: string) =>
 
 export async function setFileAccess(kind: FileKind, itemId: string, access: FileAccess) {
   const { data, error } = await supabase.from(TABLE[kind]).update({ access }).eq('id', itemId).select('id')
+  if (error) throw toDataError('change who may open it', error, errors)
+  requireAffected(data, 'change who may open it')
+}
+
+/**
+ * Who may open a group-level item at the top level: its access and its collection (null: the whole
+ * group). Its owner or an owner/admin; the database re-checks, and carries a folder's to what's inside.
+ */
+export async function setFileAudience(kind: FileKind, itemId: string, access: FileAccess, collectionId: string | null) {
+  const { data, error } = await supabase.from(TABLE[kind]).update({ access, collection_id: collectionId }).eq('id', itemId).select('id')
   if (error) throw toDataError('change who may open it', error, errors)
   requireAffected(data, 'change who may open it')
 }
