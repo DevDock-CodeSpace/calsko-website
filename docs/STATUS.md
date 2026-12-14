@@ -10,6 +10,7 @@ unless it says otherwise. Conventions live in [CLAUDE.md](../CLAUDE.md); setup i
 | Area | State |
 |---|---|
 | Groups, collections, workspaces (courses, projects, spaces), invites, roles, access settings | Built |
+| Collection walls: group-level files and folders, channels, group meetings and plans can belong to one collection; only its people (listed, or in its projects and courses) and owners/admins see them. Nothing changes until something is put in a collection | Branch `feat/collection-walls` |
 | Sign-in: Google, Microsoft, password admin account; per-tab sessions, inactivity sign-out | Built |
 | Chat: channels, DMs, groups, threads, reactions, pins, mentions, attachments, search, unread | Built |
 | Files: docs (TipTap) and whiteboards (React Flow, free drawing, Mermaid import) in shared folders | Built |

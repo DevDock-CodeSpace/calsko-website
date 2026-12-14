@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { useCurrentTeam } from '@/features/teams/hooks'
 import { liveSessionPath } from '@/features/teams/nav'
-import { workspaceTypes } from '@/features/teams/permissions'
+import { teamTypes, workspaceTypes } from '@/features/teams/permissions'
 import { useCollectionView } from '@/features/collections/hooks'
 import { errorMessage } from '@/lib/errors'
 import { createLiveSeries, createLiveSession, updateLiveSession, type LiveSession } from '../api'
@@ -57,6 +57,8 @@ const DateField = lazy(() => import('./DateField').then((m) => ({ default: m.Dat
 const TimeSelect = lazy(() => import('./TimeSelect').then((m) => ({ default: m.TimeSelect })))
 
 const GROUP_WIDE = 'group'
+/** The group meeting for the collection being looked at (only its people see it). */
+const IN_COLLECTION = 'collection'
 
 /** Holds a field's place while its code loads (the first time the dialog opens). */
 const FieldPlaceholder = () => <div className="h-9 rounded-md border" />
@@ -92,7 +94,7 @@ export function ScheduleSessionDialog({
 }: ScheduleSessionDialogProps) {
   const { team } = useCurrentTeam()
   // Only the collection being looked at (everything, in a group without collections).
-  const { workspaces } = useCollectionView()
+  const { workspaces, home } = useCollectionView()
   const canWrite = useCanWriteLive()
   const canSchedule = useCanScheduleLive()
   const calendarOps = useCalendarOps()
@@ -113,6 +115,8 @@ export function ScheduleSessionDialog({
         ? [workspaceId]
         : []
       : [
+          // While looking at a collection one is in, a group meeting is first for that collection.
+          ...(canSchedule(null) && home ? [IN_COLLECTION] : []),
           ...(canSchedule(null) ? [GROUP_WIDE] : []),
           ...workspaces.filter((w) => canSchedule(w.id) && (canWrite(w.id) || w.type === 'project')).map((w) => w.id),
         ]
@@ -173,12 +177,14 @@ export function ScheduleSessionDialog({
         seriesId = session.series_id
         sessionWorkspace = session.workspace_id
       } else {
-        sessionWorkspace = form.scope === GROUP_WIDE ? null : form.scope
+        sessionWorkspace = form.scope === GROUP_WIDE || form.scope === IN_COLLECTION ? null : form.scope
+        const collectionId = form.scope === IN_COLLECTION ? (home?.id ?? null) : null
         if (series) {
           const created = await createLiveSeries({
             ...input,
             teamId: team.id,
             workspaceId: sessionWorkspace,
+            collectionId,
             starts,
             durationMinutes: form.duration,
           })
@@ -190,6 +196,7 @@ export function ScheduleSessionDialog({
               ...input,
               teamId: team.id,
               workspaceId: sessionWorkspace,
+              collectionId,
             })
           ).id
           seriesId = null
@@ -302,6 +309,15 @@ export function ScheduleSessionDialog({
                   </SelectTrigger>
                   <SelectContent>
                     {scopes.map((id) => {
+                      if (id === IN_COLLECTION && home) {
+                        const Icon = teamTypes[home.type].icon
+                        return (
+                          <SelectItem key={id} value={id}>
+                            <Icon className="text-muted-foreground" />
+                            Everyone in {home.name}
+                          </SelectItem>
+                        )
+                      }
                       if (id === GROUP_WIDE) {
                         return (
                           <SelectItem key={id} value={id}>
@@ -411,9 +427,11 @@ export function ScheduleSessionDialog({
                     Creates the event in your {CALENDAR_NAMES[provider]} and emails an invite to everyone{' '}
                     {editing
                       ? 'the session is for'
-                      : workspaceId || form.scope !== GROUP_WIDE
-                        ? 'in the workspace'
-                        : 'in the group'}
+                      : form.scope === IN_COLLECTION && home
+                        ? `in ${home.name}`
+                        : workspaceId || form.scope !== GROUP_WIDE
+                          ? 'in the workspace'
+                          : 'in the group'}
                     . {provider === 'outlook' ? 'Microsoft' : 'Google'} may ask you to allow calendar access.
                   </p>
                 </div>

@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router'
 import { PersonAvatar } from '@/components/PersonRow'
 import { Segmented } from '@/features/issues/hub/components/Segmented'
 import { teamIssuesQuery } from '@/features/issues/api'
+import { useCollectionView } from '@/features/collections/hooks'
 import { teamPlansQuery, type Plan } from '@/features/plans/api'
 import { PlanStatusDot } from '@/features/plans/components/PlanStatusDot'
 import { ProgressRing } from '@/features/plans/components/ProgressRing'
@@ -25,15 +26,18 @@ type Show = (typeof SHOWS)[number]['id']
 const GRID = 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 md:grid-cols-[minmax(0,1fr)_10rem_6.5rem_5rem_7.5rem]'
 
 /**
- * Issues hub → Plans: every plan in the group (plans aren't narrowed by the collection view),
- * grouped by status, with lead, target date and progress from the issues the reader can see. The
+ * Issues hub → Plans: the group's plans for the whole group and for the collection in view (a plan
+ * put in another collection shows in that one's view; RLS already hides the ones the reader can't
+ * see), grouped by status, with lead, target date and progress from the issues the reader can see. The
  * Brief's first line comes with the list (brief_excerpt): no extra request.
  */
 export function HubPlansPage() {
   const { team } = useCurrentTeam()
-  const [{ data: plans }, { data: issues }, { data: people }] = useSuspenseQueries({
+  const { inView } = useCollectionView()
+  const [{ data: allPlans }, { data: issues }, { data: people }] = useSuspenseQueries({
     queries: [teamPlansQuery(team.id), teamIssuesQuery(team.id), teamMembersQuery(team.id)],
   })
+  const plans = allPlans.filter((p) => inView(null, p.collection_id))
   const [params, setParams] = useSearchParams()
   const [today] = useState(() => localDateISO(new Date()))
   const [soon] = useState(() => localDateISO(new Date(Date.now() + 7 * 864e5)))

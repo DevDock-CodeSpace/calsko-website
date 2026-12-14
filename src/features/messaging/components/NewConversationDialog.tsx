@@ -7,11 +7,15 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { useAuth } from '@/features/auth/hooks'
+import { useCollectionView } from '@/features/collections/hooks'
 import type { TeamMember } from '@/features/teams/api'
 import { errorMessage } from '@/lib/errors'
 import { createChannel, createDirectConversation, createGroupConversation, findExistingGroup, type ConversationKind } from '../api'
+
+const WHOLE_GROUP = 'group'
 
 export function NewConversationDialog({ teamId, people, canCreateChannel, onCreated, open: openProp, onOpenChange }: { teamId: string; people: TeamMember[]; canCreateChannel: boolean; onCreated: (id: string) => void; /** Optional: opened from outside too (Chat's first-time instructions). */ open?: boolean; onOpenChange?: (open: boolean) => void }) {
   const { user } = useAuth()
@@ -22,6 +26,10 @@ export function NewConversationDialog({ teamId, people, canCreateChannel, onCrea
     onOpenChange?.(next)
   }
   const [kind, setKind] = useState<ConversationKind>('dm')
+  // A channel is for the whole group or one collection (first the one being looked at). Only owners and
+  // admins make channels, and they are in every collection.
+  const { collections, home } = useCollectionView()
+  const [channelFor, setChannelFor] = useState<string>(home?.id ?? WHOLE_GROUP)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [peopleSearch, setPeopleSearch] = useState('')
@@ -31,7 +39,7 @@ export function NewConversationDialog({ teamId, people, canCreateChannel, onCrea
   const [checkingGroup, setCheckingGroup] = useState(false)
   const create = useMutation({
     mutationFn: async () => {
-      if (kind === 'channel') return createChannel(teamId, name, description)
+      if (kind === 'channel') return createChannel(teamId, name, description, channelFor === WHOLE_GROUP ? null : channelFor)
       if (kind === 'group') return createGroupConversation(teamId, name, [user.id, ...selected.filter((id) => id !== user.id)])
       const target = selected[0]
       if (!target) throw new Error('Choose a group member.')
@@ -75,10 +83,33 @@ export function NewConversationDialog({ teamId, people, canCreateChannel, onCrea
         <DialogHeader><DialogTitle>New conversation</DialogTitle><DialogDescription>Private messages are visible only to their participants.</DialogDescription></DialogHeader>
         <div className="space-y-4">
           <div className="grid grid-cols-3 gap-1 rounded-md bg-muted p-1">
-            {(['dm', 'group', ...(canCreateChannel ? ['channel' as const] : [])] as ConversationKind[]).map((option) => <Button key={option} type="button" size="sm" variant={kind === option ? 'secondary' : 'ghost'} onClick={() => { setKind(option); setSelected([]) }}>{option === 'dm' ? 'Direct' : option === 'group' ? 'Group' : 'Channel'}</Button>)}
+            {(['dm', 'group', ...(canCreateChannel ? ['channel' as const] : [])] as ConversationKind[]).map((option) => <Button key={option} type="button" size="sm" variant={kind === option ? 'secondary' : 'ghost'} onClick={() => { setKind(option); setSelected([]); setChannelFor(home?.id ?? WHOLE_GROUP) }}>{option === 'dm' ? 'Direct' : option === 'group' ? 'Group' : 'Channel'}</Button>)}
           </div>
           {kind !== 'dm' && <><Label htmlFor="conversation-name">{kind === 'channel' ? 'Channel name' : 'Group name'}</Label><Input id="conversation-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={120} placeholder={kind === 'channel' ? 'announcements' : 'Study partners'} required /></>}
           {kind === 'channel' && <><Label htmlFor="conversation-description">Description</Label><Textarea id="conversation-description" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={5000} rows={2} /></>}
+          {kind === 'channel' && collections.length > 0 && (
+            <div className="space-y-1.5">
+              <Label htmlFor="channel-for">Who can read it</Label>
+              <Select value={channelFor} onValueChange={setChannelFor}>
+                <SelectTrigger id="channel-for" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {collections.map((collection) => (
+                    <SelectItem key={collection.id} value={collection.id}>
+                      Everyone in {collection.name}
+                    </SelectItem>
+                  ))}
+                  <SelectItem value={WHOLE_GROUP}>Everyone in the group</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                {channelFor === WHOLE_GROUP
+                  ? 'Every collection included.'
+                  : 'Its people and the members of its projects and courses. Hidden from the rest of the group.'}
+              </p>
+            </div>
+          )}
           <div className="space-y-2">
             <Label>{kind === 'dm' ? 'Person' : 'Participants'}</Label>
             <Popover modal open={peoplePickerOpen} onOpenChange={(next) => {

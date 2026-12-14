@@ -14,6 +14,7 @@ export function CreateDocDialog({
   workspaceId,
   folderId,
   planName,
+  folderCollection,
   groupWide = false,
   open,
   onOpenChange,
@@ -22,6 +23,8 @@ export function CreateDocDialog({
   folderId?: string | null
   /** The folder is (in) this plan's: say who opens it. */
   planName?: string
+  /** A group-level folder's collection name (null: the whole group's): what it is made in takes it. */
+  folderCollection?: string | null
   /** Fix the scope to group-wide (Files with the group's own place picked). */
   groupWide?: boolean
   open?: boolean
@@ -35,6 +38,7 @@ export function CreateDocDialog({
       workspaceId={workspaceId}
       groupWideOnly={!workspaceId && (groupWide || !!folderId)}
       planName={planName}
+      folderCollection={folderId ? (folderCollection ?? null) : undefined}
       canWrite={useCanEditDocs()}
       create={(input) => createDocument({ ...input, folderId: folderId ?? null })}
       queryKeys={[['documents', 'team'], ['documents', 'workspace']]}

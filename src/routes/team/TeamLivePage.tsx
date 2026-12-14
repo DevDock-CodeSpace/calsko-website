@@ -14,9 +14,15 @@ export function TeamLivePage() {
   const { collection, workspaces } = useCollectionView()
   // A collection in view narrows the list on the server (group-wide meetings always show).
   const workspaceIds = collection ? workspaces.map((w) => w.id).sort().join(',') : null
+  const collectionId = collection?.id ?? null
   const scope = useMemo<MeetingsScope>(
-    () => ({ kind: 'team', teamId: team.id, workspaceIds: workspaceIds === null ? null : workspaceIds ? workspaceIds.split(',') : [] }),
-    [team.id, workspaceIds],
+    () => ({
+      kind: 'team',
+      teamId: team.id,
+      workspaceIds: workspaceIds === null ? null : workspaceIds ? workspaceIds.split(',') : [],
+      collectionId,
+    }),
+    [team.id, workspaceIds, collectionId],
   )
   const now = useNow()
 

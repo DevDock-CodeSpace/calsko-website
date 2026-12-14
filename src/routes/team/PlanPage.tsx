@@ -11,6 +11,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { useAuth } from '@/features/auth/hooks'
 import { createDiagram, deleteDiagram, teamDiagramsQuery } from '@/features/diagrams/api'
 import { createDocument, deleteDocument, documentQuery, teamDocsQuery, updateDocument, type Doc } from '@/features/docs/api'
+import { useCollection, useCollectionView } from '@/features/collections/hooks'
+import { inCollection } from '@/features/collections/view'
 import { teamIssuesQuery, type IssueStatus, type TeamIssue } from '@/features/issues/api'
 import { DueDatePicker } from '@/features/issues/components/DueDatePicker'
 import type { CreateIssueDialogProps } from '@/features/issues/components/CreateIssueDialog'
@@ -461,9 +463,15 @@ function PlanDetailsPanel({
   issues: TeamIssue[]
   people: TeamMember[]
   canEdit: boolean
-  save: (patch: Partial<Pick<Plan, 'status' | 'lead_id' | 'starts_on' | 'target_on'>>) => void
+  save: (patch: Partial<Pick<Plan, 'status' | 'lead_id' | 'starts_on' | 'target_on' | 'collection_id'>>) => void
   onClose: () => void
 }) {
+  // Who sees it: the whole group or one collection (its editors choose among the ones they are in).
+  const { user } = useAuth()
+  const { can } = useCurrentTeam()
+  const { collections } = useCollectionView()
+  const planCollection = useCollection(plan.collection_id)
+  const ownCollections = collections.filter((c) => inCollection(c, user.id, can.isAdmin))
   const progress = planProgress(issues)
   const lead = people.find((p) => p.user_id === plan.lead_id)
   const counted = issues.filter((i) => i.status !== 'canceled')
@@ -560,6 +568,34 @@ function PlanDetailsPanel({
             </DropdownMenuContent>
           </DropdownMenu>
         </dd>
+        {(collections.length > 0 || planCollection) && (
+          <>
+            <dt className="text-muted-foreground">For</dt>
+            <dd className="min-w-0">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild disabled={!canEdit}>
+                  <button
+                    type="button"
+                    className={chip}
+                    aria-label={`Who sees it: ${planCollection ? planCollection.name : 'the whole group'}`}
+                    title={planCollection ? `People in ${planCollection.name}, and anyone working on it` : 'Everyone in the group'}
+                  >
+                    <span className="truncate">{planCollection ? `${planCollection.name} only` : 'Whole group'}</span>
+                    {canEdit && <ChevronDown className="size-3 opacity-50" />}
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  {ownCollections.map((c) => (
+                    <DropdownMenuItem key={c.id} onSelect={() => c.id !== plan.collection_id && save({ collection_id: c.id })}>
+                      {c.name} only
+                    </DropdownMenuItem>
+                  ))}
+                  <DropdownMenuItem onSelect={() => plan.collection_id && save({ collection_id: null })}>Whole group</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </dd>
+          </>
+        )}
         <dt className="text-muted-foreground">Start</dt>
         <dd>
           <DateChip label="Start" value={plan.starts_on} canEdit={canEdit} onChange={(starts_on) => save({ starts_on })} />
