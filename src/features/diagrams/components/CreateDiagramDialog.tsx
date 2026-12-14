@@ -13,6 +13,7 @@ export function CreateDiagramDialog({
   workspaceId,
   folderId,
   planName,
+  folderCollection,
   groupWide = false,
   open,
   onOpenChange,
@@ -21,6 +22,8 @@ export function CreateDiagramDialog({
   folderId?: string | null
   /** The folder is (in) this plan's: say who opens it. */
   planName?: string
+  /** A group-level folder's collection name (null: the whole group's): what it is made in takes it. */
+  folderCollection?: string | null
   /** Fix the scope to group-wide (Files with the group's own place picked). */
   groupWide?: boolean
   open?: boolean
@@ -34,6 +37,7 @@ export function CreateDiagramDialog({
       workspaceId={workspaceId}
       groupWideOnly={!workspaceId && (groupWide || !!folderId)}
       planName={planName}
+      folderCollection={folderId ? (folderCollection ?? null) : undefined}
       canWrite={useCanWriteDiagrams()}
       create={(input) => createDiagram({ ...input, folderId: folderId ?? null })}
       queryKeys={[['diagrams', 'team'], ['diagrams', 'workspace']]}

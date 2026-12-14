@@ -7,7 +7,7 @@ import type { Database, Json, Tables } from '@/types/database.types'
 export type ConversationKind = 'channel' | 'dm' | 'group'
 export type Conversation = Pick<
   Tables<'conversations'>,
-  'id' | 'team_id' | 'kind' | 'name' | 'description' | 'is_archived' | 'created_at' | 'updated_at'
+  'id' | 'team_id' | 'kind' | 'name' | 'description' | 'is_archived' | 'created_at' | 'updated_at' | 'collection_id'
 >
 export type ConversationMember = Tables<'conversation_members'>
 export type Message = Tables<'messages'>
@@ -90,7 +90,7 @@ export const teamConversationsQuery = (teamId: string) =>
       }
       const { data, error } = await supabase
         .from('conversations')
-        .select('id, team_id, kind, name, description, is_archived, created_at, updated_at')
+        .select('id, team_id, kind, name, description, is_archived, created_at, updated_at, collection_id')
         .eq('team_id', teamId)
         // Archived conversations are kept but not listed (the unread counts leave them out too).
         .eq('is_archived', false)
@@ -307,11 +307,13 @@ export async function addGroupMember(conversationId: string, userId: string, his
   return data
 }
 
-export async function createChannel(teamId: string, name: string, description: string): Promise<string> {
+/** A channel for the whole group, or (collectionId) only for the people in one collection. */
+export async function createChannel(teamId: string, name: string, description: string, collectionId: string | null = null): Promise<string> {
   const { data, error } = await supabase.rpc('create_channel', {
     p_team_id: teamId,
     p_name: name.trim(),
     p_description: description.trim() || undefined,
+    p_collection_id: collectionId ?? undefined,
   })
   if (error) throw toDataError('create the channel', error)
   return data

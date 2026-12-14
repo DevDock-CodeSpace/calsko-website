@@ -7,13 +7,25 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useAuth } from '@/features/auth/hooks'
+import { useCollectionView } from '@/features/collections/hooks'
+import { inCollection } from '@/features/collections/view'
 import { teamMembersQuery, type PersonProfile } from '@/features/teams/api'
 import { useCurrentTeam } from '@/features/teams/hooks'
 import { teamWorkspacesQuery, workspaceMembersQuery } from '@/features/workspaces/api'
 import { errorMessage } from '@/lib/errors'
 import { foldersQuery } from '../api'
 import { PLAN_PEOPLE, planFolderOf } from '../folders'
-import { fileSharesQuery, setFileAccess, setShareRole, shareFile, unshareFile, type FileAccess, type FileKind, type ShareRole } from '../sharing'
+import {
+  fileSharesQuery,
+  setFileAccess,
+  setFileAudience,
+  setShareRole,
+  shareFile,
+  unshareFile,
+  type FileAccess,
+  type FileKind,
+  type ShareRole,
+} from '../sharing'
 
 export type ShareableItem = {
   id: string
@@ -24,7 +36,15 @@ export type ShareableItem = {
   created_by: string | null
   /** Docs and whiteboards: the folder it's in (a plan's folder opens only for the plan's people). */
   folder_id?: string | null
+  /** Folders: the folder it's in. */
+  parent_id?: string | null
+  /** Group level: the collection whose people open it (null: the whole group). */
+  collection_id?: string | null
 }
+
+const IN_GROUP = 'place'
+const RESTRICTED = 'restricted'
+const inCollectionValue = (collectionId: string) => `collection:${collectionId}`
 
 const KIND_NOUN: Record<FileKind, string> = { doc: 'doc', diagram: 'whiteboard', folder: 'folder' }
 
@@ -46,7 +66,15 @@ export function ShareDialog({ kind, item, open, onOpenChange }: { kind: FileKind
   // In a plan's folder, "everyone in its place" means the people working on the plan.
   const groupFolders = useQuery({ ...foldersQuery(team.id, null), enabled: open && item.workspace_id === null }).data ?? []
   const plan = item.workspace_id ? undefined : planFolderOf(kind === 'folder' ? item.id : (item.folder_id ?? null), groupFolders)?.name
-  const everyone = plan ? `People working on ${plan}` : `Everyone in ${placeName}`
+  // A top-level group item picks the whole group or one of the caller's collections; inside a folder
+  // it follows the folder's.
+  const { collections, collectionName } = useCollectionView()
+  const ownCollections = collections.filter((c) => inCollection(c, user.id, can.isAdmin))
+  const topLevel = (kind === 'folder' ? item.parent_id : item.folder_id) == null
+  const pickCollection = item.workspace_id === null && topLevel && !plan && collections.length > 0
+  const itemCollection = item.workspace_id === null ? collectionName(item.collection_id) : null
+  const everyone = plan ? `People working on ${plan}` : `Everyone in ${itemCollection ?? placeName}`
+  const value = item.access === 'restricted' ? RESTRICTED : item.collection_id ? inCollectionValue(item.collection_id) : IN_GROUP
   const workspacePeople = useQuery({ ...workspaceMembersQuery(item.workspace_id ?? ''), enabled: open && item.workspace_id !== null }).data
   const groupPeople = useQuery({ ...teamMembersQuery(team.id), enabled: open && item.workspace_id === null }).data
   const people: { user_id: string; profile: PersonProfile }[] = (item.workspace_id ? workspacePeople : groupPeople) ?? []
@@ -65,6 +93,14 @@ export function ShareDialog({ kind, item, open, onOpenChange }: { kind: FileKind
     onSuccess: () => void refresh(),
     onError: (error) => toast.error(errorMessage(error)),
   })
+  const choose = (next: string) => {
+    if (next === value) return
+    if (!pickCollection) return run.mutate(() => setFileAccess(kind, item.id, next as FileAccess))
+    // Restricted keeps its collection (it stays in that collection's view).
+    if (next === RESTRICTED) return run.mutate(() => setFileAccess(kind, item.id, 'restricted'))
+    const collectionId = next === IN_GROUP ? null : next.slice('collection:'.length)
+    run.mutate(() => setFileAudience(kind, item.id, 'place', collectionId))
+  }
 
   const [adding, setAdding] = useState('')
   const [addRole, setAddRole] = useState<ShareRole>('viewer')
@@ -83,15 +119,33 @@ export function ShareDialog({ kind, item, open, onOpenChange }: { kind: FileKind
         <div className="space-y-1.5">
           <p className="text-sm font-medium">Who can open it</p>
           {canManage ? (
-            <Select value={item.access} onValueChange={(value) => run.mutate(() => setFileAccess(kind, item.id, value as FileAccess))}>
+            <Select value={value} onValueChange={choose}>
               <SelectTrigger className="w-full" aria-label="Who can open it">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="place">
-                  <Users className="text-muted-foreground" /> {everyone}
-                </SelectItem>
-                <SelectItem value="restricted">
+                {pickCollection ? (
+                  <>
+                    {item.collection_id && !ownCollections.some((c) => c.id === item.collection_id) && (
+                      <SelectItem value={inCollectionValue(item.collection_id)}>
+                        <Users className="text-muted-foreground" /> {everyone}
+                      </SelectItem>
+                    )}
+                    {ownCollections.map((c) => (
+                      <SelectItem key={c.id} value={inCollectionValue(c.id)}>
+                        <Users className="text-muted-foreground" /> Everyone in {c.name}
+                      </SelectItem>
+                    ))}
+                    <SelectItem value={IN_GROUP}>
+                      <Users className="text-muted-foreground" /> Everyone in the group
+                    </SelectItem>
+                  </>
+                ) : (
+                  <SelectItem value={IN_GROUP}>
+                    <Users className="text-muted-foreground" /> {everyone}
+                  </SelectItem>
+                )}
+                <SelectItem value={RESTRICTED}>
                   <Lock className="text-muted-foreground" /> Restricted: only the people below
                 </SelectItem>
               </SelectContent>
@@ -103,6 +157,13 @@ export function ShareDialog({ kind, item, open, onOpenChange }: { kind: FileKind
             </p>
           )}
           {plan && item.access === 'place' && <p className="text-xs text-muted-foreground">{PLAN_PEOPLE}</p>}
+          {!plan && itemCollection && item.access === 'place' && (
+            <p className="text-xs text-muted-foreground">
+              {topLevel
+                ? `Its people and the members of ${itemCollection}’s projects and courses. Hidden from the rest of the group.`
+                : `It follows its folder: ${itemCollection} only.`}
+            </p>
+          )}
         </div>
 
         {item.access === 'restricted' && (

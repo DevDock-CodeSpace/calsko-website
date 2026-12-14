@@ -28,6 +28,8 @@ export type DocSummary = {
   created_by: string | null
   /** Set when it's in a lesson's folder: Files leaves it out for anyone who doesn't manage the course. */
   lesson_id: string | null
+  /** Group-level only: the collection whose people open it (its folder's, inside one); null = the whole group. */
+  collection_id: string | null
 }
 /** `body` is TipTap JSON (null = empty); `content` is its plain-text copy. */
 export type Doc = DocSummary & {
@@ -39,7 +41,7 @@ export type Doc = DocSummary & {
 
 // Content is left out of lists; it can be large.
 export const DOC_SUMMARY =
-  'id, team_id, workspace_id, folder_id, title, created_at, updated_at, access, created_by, lesson_id, author:profiles!documents_created_by_fkey(display_name, avatar_url), workspace:workspaces!documents_workspace_team_fkey(id, title, type)'
+  'id, team_id, workspace_id, folder_id, title, created_at, updated_at, access, created_by, lesson_id, collection_id, author:profiles!documents_created_by_fkey(display_name, avatar_url), workspace:workspaces!documents_workspace_team_fkey(id, title, type)'
 
 /** A folder of docs and diagrams, group-wide (workspace_id null) or in one workspace; depth 1–3. */
 export type DocFolder = {
@@ -60,6 +62,8 @@ export type DocFolder = {
   lesson_id: string | null
   /** The workspace's "Lessons" folder. Lesson folders follow their lessons, like plan folders. */
   is_lessons_root: boolean
+  /** Group-level only: the collection whose people open it and what's inside; null = the whole group. */
+  collection_id: string | null
 }
 
 /** Folders can nest this deep (enforced by the database). */
@@ -86,7 +90,8 @@ export const teamDocsQuery = (teamId: string) =>
     },
   })
 
-const FOLDER_COLUMNS = 'id, team_id, workspace_id, parent_id, name, depth, updated_at, access, created_by, plan_id, is_plans_root, lesson_id, is_lessons_root'
+const FOLDER_COLUMNS =
+  'id, team_id, workspace_id, parent_id, name, depth, updated_at, access, created_by, plan_id, is_plans_root, lesson_id, is_lessons_root, collection_id'
 
 /** Folders of one scope: group-wide (workspaceId null) or one workspace's. */
 export const foldersQuery = (teamId: string, workspaceId: string | null) =>
@@ -128,6 +133,8 @@ export async function createDocument(input: {
   /** Create it inside this folder (same scope). */
   folderId?: string | null
   access?: FileAccess
+  /** Group-level, top level: the collection it is for (inside a folder it takes the folder's). */
+  collectionId?: string | null
 }): Promise<{ id: string }> {
   const { data, error } = await supabase
     .from('documents')
@@ -137,6 +144,7 @@ export async function createDocument(input: {
       title: input.title.trim(),
       folder_id: input.folderId ?? null,
       access: input.access ?? 'place',
+      collection_id: input.collectionId ?? null,
     })
     .select('id')
     .single()
@@ -224,8 +232,17 @@ export async function createFolder(input: {
   parentId: string | null
   name: string
   access?: FileAccess
+  /** Group-level, top level: the collection it is for (inside a folder it takes the folder's). */
+  collectionId?: string | null
 }): Promise<DocFolder> {
-  const row = { team_id: input.teamId, workspace_id: input.workspaceId, parent_id: input.parentId, name: input.name.trim(), access: input.access ?? 'place' }
+  const row = {
+    team_id: input.teamId,
+    workspace_id: input.workspaceId,
+    parent_id: input.parentId,
+    name: input.name.trim(),
+    access: input.access ?? 'place',
+    collection_id: input.collectionId ?? null,
+  }
   // Generated types can't see the trigger that sets `depth`.
   const { data, error } = await supabase
     .from('doc_folders')

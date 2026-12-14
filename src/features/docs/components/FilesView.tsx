@@ -88,12 +88,15 @@ export function FilesView({
 
   const enabled = (workspaceId: string | null, tool: 'docs' | 'diagrams') =>
     workspaceId === null || (spaces.find((w) => w.id === workspaceId)?.modules.includes(tool) ?? false)
-  const inPlace = (workspaceId: string | null) =>
-    place === EVERYWHERE ? inView(workspaceId) && (workspaceId === null || spaces.some((w) => w.id === workspaceId)) : workspaceId === placeWorkspace
+  // Group-level files put in another collection show in that collection's view.
+  const inPlace = ({ workspace_id: workspaceId, collection_id: collectionId }: DocSummary) =>
+    place === EVERYWHERE
+      ? inView(workspaceId, collectionId) && (workspaceId === null || spaces.some((w) => w.id === workspaceId))
+      : workspaceId === placeWorkspace && (workspaceId !== null || inView(null, collectionId))
   // A lesson's files are reached through its lesson page; only the course's managers see them here.
   const shown = (item: DocSummary) => item.lesson_id === null || canWrite(item.workspace_id)
-  const placeDocs = docs.filter((d) => inPlace(d.workspace_id) && enabled(d.workspace_id, 'docs') && shown(d))
-  const placeDiagrams = diagrams.filter((d) => inPlace(d.workspace_id) && enabled(d.workspace_id, 'diagrams') && shown(d))
+  const placeDocs = docs.filter((d) => inPlace(d) && enabled(d.workspace_id, 'docs') && shown(d))
+  const placeDiagrams = diagrams.filter((d) => inPlace(d) && enabled(d.workspace_id, 'diagrams') && shown(d))
   const docsOn = workspace ? workspace.modules.includes('docs') : true
   const diagramsOn = workspace ? workspace.modules.includes('diagrams') : true
 
@@ -167,8 +170,8 @@ export function FilesView({
         <Suspense key={place} fallback={<RowsLoading />}>
           <PlaceFiles
             workspaceId={placeWorkspace ?? null}
-            docs={docs.filter((d) => d.workspace_id === (placeWorkspace ?? null))}
-            diagrams={diagrams.filter((d) => d.workspace_id === (placeWorkspace ?? null))}
+            docs={docs.filter((d) => d.workspace_id === (placeWorkspace ?? null) && inPlace(d))}
+            diagrams={diagrams.filter((d) => d.workspace_id === (placeWorkspace ?? null) && inPlace(d))}
             docsEnabled={enabled(placeWorkspace ?? null, 'docs')}
             diagramsEnabled={enabled(placeWorkspace ?? null, 'diagrams')}
             canWrite={canWrite(placeWorkspace ?? null)}
@@ -274,7 +277,11 @@ function PlaceFiles({
   empty: string
 }) {
   const { team } = useCurrentTeam()
-  const all = useSuspenseQuery(foldersQuery(team.id, workspaceId)).data
+  const { inView } = useCollectionView()
+  const placed = useSuspenseQuery(foldersQuery(team.id, workspaceId)).data
+  // The group's folders put in another collection show in that collection's view (what's inside a
+  // folder is in its collection too).
+  const all = workspaceId === null ? placed.filter((f) => inView(null, f.collection_id)) : placed
   // The Lessons folder and what's in it: only for the course's managers (students open lessons).
   const folders = props.canWrite ? all : withoutLessons(all)
   return (

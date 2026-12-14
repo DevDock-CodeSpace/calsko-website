@@ -15,6 +15,8 @@ import {
 } from '@/features/messaging/api'
 import { ConversationItem } from '@/features/messaging/components/ConversationItem'
 import { NewConversationDialog } from '@/features/messaging/components/NewConversationDialog'
+import { useCollection } from '@/features/collections/hooks'
+import { inCollection } from '@/features/collections/view'
 import { useUnread } from '@/features/messaging/hooks'
 import { readLastConversation, rememberConversation } from '@/features/messaging/lastConversation'
 import { conversationView } from '@/features/messaging/screens'
@@ -77,6 +79,16 @@ export function MessagesPage() {
     { kind: 'group', label: 'Groups', items: visible.filter((conversation) => conversation.kind === 'group') },
   ].filter((section) => section.items.length > 0)
   const selected = conversations.find((conversation) => conversation.id === selectedId)
+  // A channel in a collection: only its people read it (owners/admins are in every collection).
+  const channelCollection = useCollection(selected?.kind === 'channel' ? selected.collection_id : null)
+  const channelPeople = useMemo(
+    () =>
+      channelCollection && {
+        name: channelCollection.name,
+        people: people.filter((p) => inCollection(channelCollection, p.user_id, p.role === 'owner' || p.role === 'admin')),
+      },
+    [channelCollection, people],
+  )
   useEffect(() => {
     if (selected) rememberConversation(team.id, selected.id)
   }, [selected, team.id])
@@ -174,6 +186,7 @@ export function MessagesPage() {
               title={titleOf(selected)}
               muted={unread.muted.has(selected.id)}
               people={people}
+              collection={channelPeople}
               targetMessageId={targetMessageId}
               onTargetHandled={clearTarget}
             />

@@ -42,6 +42,12 @@ export type WorkspaceMember = {
 /** An optional set of workspaces inside a group, with its own people. */
 export type Collection = Pick<Tables<'workspace_collections'>, 'id' | 'name' | 'type' | 'position'> & {
   memberIds: string[]
+  /**
+   * Who is in it as far as the caller can tell: the people it lists, plus the members of its workspaces
+   * the caller can see (all of them for owners/admins). Its group-level files, channels, meetings and
+   * plans open for these people and owners/admins (private.user_in_collection).
+   */
+  peopleIds: string[]
 }
 type TeamContents = { workspaces: WorkspaceSummary[]; collections: Collection[] }
 
@@ -69,10 +75,13 @@ const teamContents = (teamId: string) => ({
       .maybeSingle()
     if (error) throw toDataError('load workspaces', error)
     if (!data) return { workspaces: [], collections: [] }
-    const collections = data.workspace_collections.map(({ workspace_collection_members, ...collection }) => ({
-      ...collection,
-      memberIds: workspace_collection_members.map((m) => m.user_id),
-    }))
+    const collections = data.workspace_collections.map(({ workspace_collection_members, ...collection }) => {
+      const memberIds = workspace_collection_members.map((m) => m.user_id)
+      const workspacePeople = data.workspaces
+        .filter((w) => w.collection_id === collection.id)
+        .flatMap((w) => w.workspace_members.map((m) => m.user_id))
+      return { ...collection, memberIds, peopleIds: [...new Set([...memberIds, ...workspacePeople])] }
+    })
     const everyone = data.team_members.map((m) => m.user_id)
     const workspaces = data.workspaces.map(({ workspace_members, workspace_modules, ...workspace }) => {
       const letIn =

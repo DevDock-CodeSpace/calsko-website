@@ -22,7 +22,7 @@ export type Diagram = DiagramSummary & {
 
 // `data` is left out of lists; it can be large.
 const SUMMARY =
-  'id, team_id, workspace_id, folder_id, title, created_at, updated_at, access, created_by, lesson_id, author:profiles!diagrams_created_by_fkey(display_name, avatar_url), workspace:workspaces!diagrams_workspace_team_fkey(id, title, type)'
+  'id, team_id, workspace_id, folder_id, title, created_at, updated_at, access, created_by, lesson_id, collection_id, author:profiles!diagrams_created_by_fkey(display_name, avatar_url), workspace:workspaces!diagrams_workspace_team_fkey(id, title, type)'
 
 const writeErrors = { '42501': 'You don’t have permission to change whiteboards here.' }
 
@@ -70,6 +70,8 @@ export async function createDiagram(input: {
   /** Create it inside this folder (same scope). */
   folderId?: string | null
   access?: FileAccess
+  /** Group-level, top level: the collection it is for (inside a folder it takes the folder's). */
+  collectionId?: string | null
 }): Promise<{ id: string }> {
   const { data, error } = await supabase
     .from('diagrams')
@@ -78,6 +80,7 @@ export async function createDiagram(input: {
       workspace_id: input.workspaceId,
       title: input.title.trim(),
       folder_id: input.folderId ?? null,
+      collection_id: input.collectionId ?? null,
       access: input.access ?? 'place',
     })
     .select('id')
