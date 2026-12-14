@@ -30,7 +30,7 @@ import {
 } from '../api'
 import { adoptContent } from '../editor/adopt'
 import { docExtensions } from '../editor/extensions'
-import { folderPath } from '../folders'
+import { folderPath, planFolderOf } from '../folders'
 import { readFilesLocationState } from '../files-navigation'
 import { FormatBubble } from '../editor/FormatBubble'
 import { FileLinkPicker } from '../editor/FileLinkPicker'
@@ -379,7 +379,7 @@ export default function DocView({
           {!workspaceId && (
             <>
               <span aria-hidden>·</span>
-              <DocScope doc={doc} />
+              <DocViewScope doc={doc} />
             </>
           )}
         </div>
@@ -478,6 +478,12 @@ function SaveIndicator({ status }: { status: SaveStatus }) {
 }
 
 /** "← Files › Week 1 › Notes": the doc's folders (fetched here, so an embedded doc doesn't ask for them). */
+/** The doc's scope; a plan's doc names its plan (the folders are the ones the path above reads). */
+function DocViewScope({ doc }: { doc: Doc }) {
+  const folders = useSuspenseQuery(foldersQuery(doc.team_id, doc.workspace_id)).data
+  return <DocScope doc={doc} plan={planFolderOf(doc.folder_id, folders)?.name} />
+}
+
 function FolderPathNav({
   doc,
   listPath,

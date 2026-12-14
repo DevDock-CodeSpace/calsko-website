@@ -1,23 +1,30 @@
 import { Lock, Users } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { PLAN_PEOPLE } from '../folders'
 import type { FileAccess } from '../sharing'
 
 /**
  * "Who can open it" when making a doc, whiteboard or folder: everyone in its place (the default, as
- * before) or only its maker and the people they add (Restricted). Group owners/admins always can.
+ * before; in a plan's folder, the people working on the plan) or only its maker and the people they
+ * add (Restricted). Group owners/admins always can.
  */
 export function AccessChoice({
   value,
   onChange,
   placeName,
+  planName,
 }: {
   value: FileAccess
   onChange: (access: FileAccess) => void
   /** "the group", or the workspace's title. */
   placeName: string
+  /** It goes in this plan's folder. */
+  planName?: string
 }) {
   const options: { value: FileAccess; icon: typeof Users; title: string; hint: string }[] = [
-    { value: 'place', icon: Users, title: `Everyone in ${placeName}`, hint: 'Anyone who can open it there.' },
+    planName
+      ? { value: 'place', icon: Users, title: `People working on ${planName}`, hint: PLAN_PEOPLE }
+      : { value: 'place', icon: Users, title: `Everyone in ${placeName}`, hint: 'Anyone who can open it there.' },
     { value: 'restricted', icon: Lock, title: 'Only me and people I add', hint: 'Hidden from everyone else. Share it later.' },
   ]
   return (

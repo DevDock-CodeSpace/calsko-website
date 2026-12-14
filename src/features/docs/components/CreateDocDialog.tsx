@@ -13,12 +13,15 @@ import { useCanEditDocs } from '../hooks'
 export function CreateDocDialog({
   workspaceId,
   folderId,
+  planName,
   groupWide = false,
   open,
   onOpenChange,
 }: {
   workspaceId?: string
   folderId?: string | null
+  /** The folder is (in) this plan's: say who opens it. */
+  planName?: string
   /** Fix the scope to group-wide (Files with the group's own place picked). */
   groupWide?: boolean
   open?: boolean
@@ -31,6 +34,7 @@ export function CreateDocDialog({
       placeholder="Onboarding checklist"
       workspaceId={workspaceId}
       groupWideOnly={!workspaceId && (groupWide || !!folderId)}
+      planName={planName}
       canWrite={useCanEditDocs()}
       create={(input) => createDocument({ ...input, folderId: folderId ?? null })}
       queryKeys={[['documents', 'team'], ['documents', 'workspace']]}

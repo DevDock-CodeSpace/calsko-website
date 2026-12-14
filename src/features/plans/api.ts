@@ -30,7 +30,12 @@ export type Plan = {
   brief_excerpt?: string | null
 }
 /** One plan, with the start of its Brief (only its page needs it). */
-export type PlanDetail = Plan & { description: Json | null; brief: { content: string; updated_at: string } | null }
+export type PlanDetail = Plan & {
+  description: Json | null
+  brief: { content: string; updated_at: string } | null
+  /** The caller works on the plan (its lead, creator, an owner/admin, or in a project with its issues): its files open for them. */
+  plan_files_open: boolean
+}
 
 export const planKeys = {
   all: ['plans'] as const,
@@ -66,9 +71,11 @@ export const planQuery = (planId: string) =>
       // The Brief's text comes along (one request); RLS decides whether the caller may read it.
       const { data, error } = await supabase
         .from('plans')
-        .select(`${PLAN_COLUMNS}, description, brief:documents!plans_brief_id_fkey(content, updated_at)`)
+        .select(`${PLAN_COLUMNS}, description, plan_files_open, brief:documents!plans_brief_id_fkey(content, updated_at)`)
         .eq('id', planId)
         .maybeSingle()
+        // plan_files_open is a computed column (public.plan_files_open); the generated types can't see it.
+        .overrideTypes<PlanDetail, { merge: false }>()
       if (error) throw toDataError('load the plan', error)
       return data
     },

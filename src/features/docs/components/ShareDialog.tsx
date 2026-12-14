@@ -11,6 +11,8 @@ import { teamMembersQuery, type PersonProfile } from '@/features/teams/api'
 import { useCurrentTeam } from '@/features/teams/hooks'
 import { teamWorkspacesQuery, workspaceMembersQuery } from '@/features/workspaces/api'
 import { errorMessage } from '@/lib/errors'
+import { foldersQuery } from '../api'
+import { PLAN_PEOPLE, planFolderOf } from '../folders'
 import { fileSharesQuery, setFileAccess, setShareRole, shareFile, unshareFile, type FileAccess, type FileKind, type ShareRole } from '../sharing'
 
 export type ShareableItem = {
@@ -20,6 +22,8 @@ export type ShareableItem = {
   workspace_id: string | null
   access: FileAccess
   created_by: string | null
+  /** Docs and whiteboards: the folder it's in (a plan's folder opens only for the plan's people). */
+  folder_id?: string | null
 }
 
 const KIND_NOUN: Record<FileKind, string> = { doc: 'doc', diagram: 'whiteboard', folder: 'folder' }
@@ -39,6 +43,10 @@ export function ShareDialog({ kind, item, open, onOpenChange }: { kind: FileKind
   // Who could be given it: the people who can open its place.
   const workspaceTitle = useQuery({ ...teamWorkspacesQuery(team.id), enabled: open && item.workspace_id !== null }).data?.find((w) => w.id === item.workspace_id)?.title
   const placeName = item.workspace_id ? (workspaceTitle ?? 'this workspace') : team.name
+  // In a plan's folder, "everyone in its place" means the people working on the plan.
+  const groupFolders = useQuery({ ...foldersQuery(team.id, null), enabled: open && item.workspace_id === null }).data ?? []
+  const plan = item.workspace_id ? undefined : planFolderOf(kind === 'folder' ? item.id : (item.folder_id ?? null), groupFolders)?.name
+  const everyone = plan ? `People working on ${plan}` : `Everyone in ${placeName}`
   const workspacePeople = useQuery({ ...workspaceMembersQuery(item.workspace_id ?? ''), enabled: open && item.workspace_id !== null }).data
   const groupPeople = useQuery({ ...teamMembersQuery(team.id), enabled: open && item.workspace_id === null }).data
   const people: { user_id: string; profile: PersonProfile }[] = (item.workspace_id ? workspacePeople : groupPeople) ?? []
@@ -81,7 +89,7 @@ export function ShareDialog({ kind, item, open, onOpenChange }: { kind: FileKind
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="place">
-                  <Users className="text-muted-foreground" /> Everyone in {placeName}
+                  <Users className="text-muted-foreground" /> {everyone}
                 </SelectItem>
                 <SelectItem value="restricted">
                   <Lock className="text-muted-foreground" /> Restricted: only the people below
@@ -91,9 +99,10 @@ export function ShareDialog({ kind, item, open, onOpenChange }: { kind: FileKind
           ) : (
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
               {item.access === 'restricted' ? <Lock className="size-4" /> : <Users className="size-4" />}
-              {item.access === 'restricted' ? 'Restricted: only the people below' : `Everyone in ${placeName}`}
+              {item.access === 'restricted' ? 'Restricted: only the people below' : everyone}
             </p>
           )}
+          {plan && item.access === 'place' && <p className="text-xs text-muted-foreground">{PLAN_PEOPLE}</p>}
         </div>
 
         {item.access === 'restricted' && (

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient, useSuspenseQueries } from '@tanstack/react-query'
-import { CalendarDays, ChevronDown, FileText, FolderOpen, MoreHorizontal, PanelRight, Plus, Presentation, Trash2, UserRound, X } from 'lucide-react'
+import { CalendarDays, ChevronDown, FileText, FolderOpen, Lock, MoreHorizontal, PanelRight, Plus, Presentation, Trash2, UserRound, X } from 'lucide-react'
 import { Suspense, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
@@ -122,8 +122,9 @@ const BAR: [IssueStatus, string][] = [
  * (the Brief, the Whiteboard and whatever else is in its folder in Files), the issues nobody has taken
  * yet (Up for grabs, with Assign to me), its issues by person, and a details panel on the right
  * (progress, status, lead, dates, people, projects) that closes with ✕; it starts open and the choice
- * isn't remembered. Its lead, its creator and group owners/admins edit and delete it. The Brief is
- * group-editable; its linked Whiteboard is editable by those same Plan roles. The Brief's full text
+ * isn't remembered. Its lead, its creator and group owners/admins edit and delete it. Its files open
+ * only for the people working on it (those, plus people in a project with its issues; WA-196): they
+ * edit the Brief; its linked Whiteboard is editable by the Plan roles and Developers. The Brief's full text
  * loads only when its inline editor is opened; the page otherwise uses the hub's cached lists and
  * `planLoader` data.
  */
@@ -182,6 +183,8 @@ function PlanDetails({ plan, issues, people, plans, canEdit }: { plan: PlanDetai
   }
   const issueProject = projects.find((project) => project.id === issueWorkspaceId)
   const lead = people.find((p) => p.user_id === plan.lead_id)
+  // A plan's folder opens only for the people working on it.
+  const canOpenFolder = plan.folder_id !== null && plan.plan_files_open
   const free = issues.filter((i) => !i.assignee_id && !isClosed(i.status)).sort(compareIssues)
   const canTake = (issue: TeamIssue) => projects.find((p) => p.id === issue.workspace.id)?.canTake ?? false
   // Projects whose free issues the caller can't take, said once above the list.
@@ -236,28 +239,30 @@ function PlanDetails({ plan, issues, people, plans, canEdit }: { plan: PlanDetai
                 <PanelRight />
               </Button>
             )}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button size="icon-sm" variant="ghost" aria-label="Plan options">
-                  <MoreHorizontal />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {plan.folder_id && (
-                  <DropdownMenuItem onSelect={() => void navigate(filesPath(team.slug, undefined, { folder: plan.folder_id }))}>
-                    <FolderOpen /> Open its folder in Files
-                  </DropdownMenuItem>
-                )}
-                {canEdit && (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem variant="destructive" onSelect={() => setConfirming(true)}>
-                      <Trash2 /> Delete plan…
+            {(canOpenFolder || canEdit) && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="icon-sm" variant="ghost" aria-label="Plan options">
+                    <MoreHorizontal />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {canOpenFolder && (
+                    <DropdownMenuItem onSelect={() => void navigate(filesPath(team.slug, undefined, { folder: plan.folder_id }))}>
+                      <FolderOpen /> Open its folder in Files
                     </DropdownMenuItem>
-                  </>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
+                  )}
+                  {canEdit && (
+                    <>
+                      {canOpenFolder && <DropdownMenuSeparator />}
+                      <DropdownMenuItem variant="destructive" onSelect={() => setConfirming(true)}>
+                        <Trash2 /> Delete plan…
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </div>
         </div>
 
@@ -771,13 +776,15 @@ function PlanFiles({ plan }: { plan: PlanDetail }) {
   })
 
   if (!plan.folder_id) return null
+  // Someone outside the plan sees only what was shared with them (or what they made) in its folder.
+  const open = plan.plan_files_open
   const brief = docs.find((d) => d.id === plan.brief_id)
   const board = boards.find((b) => b.id === plan.whiteboard_id)
   const updated = (at: string) => `updated ${timeAgo(at, now)}`
   // Enough text for 4 lines; the card cuts it there (owner's choice) and the rest is one click away.
   const preview = plan.brief?.content.trim().replace(/\s+/g, ' ').slice(0, 600) || undefined
   const items: StackItem[] = [
-    ...(plan.brief_id
+    ...(plan.brief_id && (open || brief)
       ? [{
           key: plan.brief_id,
           kind: 'brief' as const,
@@ -853,14 +860,20 @@ function PlanFiles({ plan }: { plan: PlanDetail }) {
       })),
     ].sort((a, b) => b.at.localeCompare(a.at)),
   ]
-  if (items.length === 0) return null
+  if (items.length === 0) {
+    return open ? null : (
+      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Lock className="size-3.5 shrink-0" /> Only the people working on this plan see its files.
+      </p>
+    )
+  }
 
   return (
     <>
       <FileStack
         items={items}
         extra={
-          !board && (
+          open && !board && (
             <button
               type="button"
               className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-dashed px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
@@ -876,19 +889,21 @@ function PlanFiles({ plan }: { plan: PlanDetail }) {
           )
         }
         newMenu={
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <NewFileButton disabled={create.isPending} />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => create.mutate('doc')}>
-                <FileText /> Doc
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => create.mutate('diagram')}>
-                <Presentation /> Whiteboard
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          open && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <NewFileButton disabled={create.isPending} />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => create.mutate('doc')}>
+                  <FileText /> Doc
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => create.mutate('diagram')}>
+                  <Presentation /> Whiteboard
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )
         }
       />
       {deleteTarget && (
