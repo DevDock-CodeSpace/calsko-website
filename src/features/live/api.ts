@@ -5,6 +5,7 @@ import type { WorkspaceType } from '@/features/workspaces/api'
 import { DataError, requireAffected, toDataError } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
 import { logError } from '@/lib/error-tracking'
+import { LATE_JOIN_MS } from './time'
 
 // Meetings (live_sessions): scheduled Jitsi (JaaS) calls. Same scope model and access
 // rules as docs (workspace_id null = group-wide): readers see and join, writers
@@ -178,6 +179,30 @@ export async function fetchSeriesSessions(seriesId: string): Promise<LiveSession
 
 export const seriesSessionsQuery = (seriesId: string) =>
   queryOptions({ queryKey: ['live', 'series', seriesId], queryFn: () => fetchSeriesSessions(seriesId) })
+
+export type ConversationCall = { id: string; title: string; starts_at: string; ends_at: string }
+
+/**
+ * The newest call of a direct or group chat that can still be joined (the window jaas-token allows), or
+ * null. The chat reads it only while someone else in it is in a call, so an idle chat costs nothing;
+ * a new call refreshes it through `live_session_events`.
+ */
+export const conversationCallQuery = (conversationId: string) =>
+  queryOptions({
+    queryKey: ['live', 'conversation-call', conversationId],
+    queryFn: async (): Promise<ConversationCall | null> => {
+      const { data, error } = await supabase
+        .from('live_sessions')
+        .select('id, title, starts_at, ends_at')
+        .eq('conversation_id', conversationId)
+        .gt('ends_at', new Date(Date.now() - LATE_JOIN_MS).toISOString())
+        .order('starts_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+      if (error) throw toDataError('load the call', error)
+      return data
+    },
+  })
 
 // -------------------------------------------------------------- mutations
 
