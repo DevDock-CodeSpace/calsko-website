@@ -1,15 +1,12 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, Bell, BellOff, Hash, LoaderCircle, MessageCircle, Users, Video } from 'lucide-react'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowDown, Bell, BellOff, Hash, MessageCircle, Users } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { AvatarStack } from '@/components/PersonRow'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth, useUserIdentity } from '@/features/auth/hooks'
-import { fetchJaasToken, startConversationCall } from '@/features/live/api'
-import { useLiveCall } from '@/features/live/call/context'
 import type { TeamMember } from '@/features/teams/api'
-import { liveSessionPath } from '@/features/teams/nav'
 import { useOthersTyping } from '@/hooks/use-others-typing'
 import {
   attachmentImageUrlsQuery,
@@ -35,11 +32,10 @@ import { sameBot } from '../bot'
 import { useSendMessage, useSetNotificationMode } from '../hooks'
 import { displayName, formatDay, GROUP_WINDOW_MS, isPendingMessage, sameDay } from '../names'
 import { AddGroupMemberDialog } from './AddGroupMemberDialog'
+import { ConversationCallButton } from './ConversationCallButton'
 import { MessageComposer } from './MessageComposer'
 import { MessageItem } from './MessageItem'
 import { logError } from '@/lib/error-tracking'
-import { errorMessage } from '@/lib/errors'
-import { ownWrite } from '@/lib/realtime'
 
 type Props = {
   conversationId: string
@@ -78,7 +74,6 @@ function groupBy<T>(rows: T[], key: (row: T) => string | null) {
 export function ConversationView({ conversationId, kind, description, teamId, teamSlug, isGroup, title, muted, people, targetMessageId, onTargetHandled }: Props) {
   const { user } = useAuth()
   const identity = useUserIdentity()
-  const { call, startCall } = useLiveCall()
   const queryClient = useQueryClient()
   const [limit, setLimit] = useState(PAGE_SIZE)
   const messagesResult = useQuery({ ...messagesQuery(conversationId, limit), placeholderData: keepPreviousData })
@@ -112,27 +107,18 @@ export function ConversationView({ conversationId, kind, description, teamId, te
   const retryId = useRef<string | null>(null)
   const setMode = useSetNotificationMode(conversationId)
   const { others, markTyping } = useOthersTyping(`messages:${conversationId}`, true)
-  const canStartCall = kind !== 'channel' && members.some((member) => member.user_id === user.id)
-  const callTitle = `Call: ${displayName(title)}`
-  const startChatCall = useMutation({
-    mutationFn: async () => {
-      const { id } = await startConversationCall({ teamId, conversationId, title: callTitle })
-      return { id, jaas: await fetchJaasToken(id) }
-    },
-    onSuccess: ({ id, jaas }) => {
-      ownWrite('live_session_events', id)
-      void queryClient.invalidateQueries({ queryKey: ['live'] })
-      startCall({
-        sessionId: id,
-        jaas,
-        title: callTitle,
-        displayName: identity.name,
-        email: identity.email ?? '',
-        returnTo: liveSessionPath(teamSlug, id),
-      })
-    },
-    onError: (error) => toast.error(errorMessage(error)),
-  })
+  // A call's title in Meetings: a DM names both people (the chat's title is the other person's name).
+  const callTitle = kind === 'dm' ? `Call: ${identity.name} and ${displayName(title)}` : `Call: ${displayName(title)}`
+  const memberIds = useMemo(() => members.map((member) => member.user_id), [members])
+  // Posted when a call starts, so the others are notified like for any message (unread, bell, email).
+  const postCallStarted = () =>
+    send.mutate({
+      clientId: crypto.randomUUID(),
+      content: '📞 Started a call',
+      body: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '📞 Started a call' }] }] },
+      mentionIds: [],
+      files: [],
+    })
 
   // --- scrolling: stay at the bottom while reading the latest, otherwise offer a jump ---
   const scroller = useRef<HTMLDivElement>(null)
@@ -296,25 +282,23 @@ export function ConversationView({ conversationId, kind, description, teamId, te
           <h2 className="truncate text-sm font-semibold">{displayName(title)}</h2>
           <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
         </div>
+        {kind !== 'channel' && (
+          <ConversationCallButton
+            conversationId={conversationId}
+            teamId={teamId}
+            teamSlug={teamSlug}
+            callTitle={callTitle}
+            memberIds={memberIds}
+            ready={membersResult.isSuccess}
+            onStarted={postCallStarted}
+          />
+        )}
         <div className="ml-auto flex items-center gap-1">
           {participants.length > 0 && <AvatarStack people={participants.map((person) => person.profile ?? { display_name: null, avatar_url: null })} max={4} />}
           <Button variant="ghost" size="sm" className="text-muted-foreground" disabled={setMode.isPending} onClick={() => setMode.mutate(muted ? 'mentions' : 'muted')} aria-pressed={muted} title={muted ? 'Turn notifications back on' : 'Mute this conversation'}>
             {muted ? <BellOff /> : <Bell />}
             <span className="max-sm:sr-only">{muted ? 'Muted' : 'Mute'}</span>
           </Button>
-          {kind !== 'channel' && (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!canStartCall || membersResult.isPending || startChatCall.isPending || call !== null}
-              onClick={() => startChatCall.mutate()}
-              aria-label="Start call"
-              title={call ? 'Leave your current call before starting another' : 'Start a call'}
-            >
-              {startChatCall.isPending ? <LoaderCircle className="animate-spin" /> : <Video />}
-              <span className="max-sm:sr-only">Call</span>
-            </Button>
-          )}
           {isGroup && <AddGroupMemberDialog conversationId={conversationId} members={members} people={people} onAdded={() => { void queryClient.invalidateQueries({ queryKey: conversationKeys.members(conversationId) }); void queryClient.invalidateQueries({ queryKey: conversationKeys.messages(conversationId) }) }} />}
         </div>
       </header>
