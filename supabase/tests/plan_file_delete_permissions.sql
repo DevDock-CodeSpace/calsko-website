@@ -40,8 +40,11 @@ begin
 
   insert into public.teams (id, name, slug, type, created_by)
   values (v_team, 'Plan file delete check', 'plan-file-delete-' || left(v_team::text, 8), 'general', v_owner);
+  -- The team's insert trigger already made the creator its owner.
+  insert into public.team_members (team_id, user_id, role) values (v_team, v_owner, 'owner')
+  on conflict (team_id, user_id) do update set role = excluded.role;
   insert into public.team_members (team_id, user_id, role)
-  values (v_team, v_owner, 'owner'), (v_team, v_admin, 'admin'), (v_team, v_lead, 'member'),
+  values (v_team, v_admin, 'admin'), (v_team, v_lead, 'member'),
          (v_team, v_member, 'member'), (v_team, v_other_lead, 'member');
 
   insert into public.plans (id, team_id, name, lead_id, created_by)
@@ -80,7 +83,7 @@ begin
   execute 'with d as (delete from public.diagrams where id = $1 returning 1) select count(*) from d'
     into v_checks using v_lead_board;
   execute 'reset role';
-  if v_rows <> 1 or v_checks <> 1 then v_fail := v_fail || 'assigned lead could not delete plan doc and whiteboard'; end if;
+  if v_rows <> 1 or v_checks <> 1 then v_fail := v_fail || text 'assigned lead could not delete plan doc and whiteboard'; end if;
 
   perform set_config('request.jwt.claims', json_build_object('role', 'authenticated', 'sub', v_member)::text, true);
   execute 'set local role authenticated';
@@ -89,16 +92,25 @@ begin
   execute 'with d as (delete from public.diagrams where id = $1 returning 1) select count(*) from d'
     into v_checks using v_member_board;
   execute 'reset role';
-  if v_rows <> 0 or v_checks <> 0 then v_fail := v_fail || 'non-lead member deleted a plan doc or whiteboard'; end if;
+  if v_rows <> 0 or v_checks <> 0 then v_fail := v_fail || text 'non-lead member deleted a plan doc or whiteboard'; end if;
 
+  -- The lead of Plan B: not Plan A's files (the member's are still there), but their own plan's.
   perform set_config('request.jwt.claims', json_build_object('role', 'authenticated', 'sub', v_other_lead)::text, true);
+  execute 'set local role authenticated';
+  execute 'with d as (delete from public.documents where id = $1 returning 1) select count(*) from d'
+    into v_rows using v_member_doc;
+  execute 'with d as (delete from public.diagrams where id = $1 returning 1) select count(*) from d'
+    into v_checks using v_member_board;
+  execute 'reset role';
+  if v_rows <> 0 or v_checks <> 0 then v_fail := v_fail || text 'lead of another plan deleted these plan files'; end if;
+
   execute 'set local role authenticated';
   execute 'with d as (delete from public.documents where id = $1 returning 1) select count(*) from d'
     into v_rows using v_other_plan_doc;
   execute 'with d as (delete from public.diagrams where id = $1 returning 1) select count(*) from d'
     into v_checks using v_other_plan_board;
   execute 'reset role';
-  if v_rows <> 0 or v_checks <> 0 then v_fail := v_fail || 'lead of another plan deleted these plan files'; end if;
+  if v_rows <> 1 or v_checks <> 1 then v_fail := v_fail || text 'lead of the other plan could not delete its own files'; end if;
 
   perform set_config('request.jwt.claims', json_build_object('role', 'authenticated', 'sub', v_lead)::text, true);
   execute 'set local role authenticated';
@@ -107,7 +119,7 @@ begin
   execute 'with d as (delete from public.diagrams where id = $1 returning 1) select count(*) from d'
     into v_checks using v_root_board;
   execute 'reset role';
-  if v_rows <> 0 or v_checks <> 0 then v_fail := v_fail || 'plan lead deleted files outside a plan folder'; end if;
+  if v_rows <> 0 or v_checks <> 0 then v_fail := v_fail || text 'plan lead deleted files outside a plan folder'; end if;
 
   perform set_config('request.jwt.claims', json_build_object('role', 'authenticated', 'sub', v_admin)::text, true);
   execute 'set local role authenticated';
@@ -116,7 +128,7 @@ begin
   execute 'with d as (delete from public.diagrams where id = $1 returning 1) select count(*) from d'
     into v_checks using v_admin_board;
   execute 'reset role';
-  if v_rows <> 1 or v_checks <> 1 then v_fail := v_fail || 'team admin lost existing plan file delete access'; end if;
+  if v_rows <> 1 or v_checks <> 1 then v_fail := v_fail || text 'team admin lost existing plan file delete access'; end if;
 
   if cardinality(v_fail) > 0 then
     raise exception 'Plan file delete checks failed: %', array_to_string(v_fail, '; ');

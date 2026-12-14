@@ -39,8 +39,11 @@ begin
 
   insert into public.teams (id, name, slug, type, created_by)
   values (v_team, 'Plan whiteboard check', 'plan-whiteboard-' || left(v_team::text, 8), 'general', v_owner);
+  -- The team's insert trigger already made the creator its owner.
+  insert into public.team_members (team_id, user_id, role) values (v_team, v_owner, 'owner')
+  on conflict (team_id, user_id) do update set role = excluded.role;
   insert into public.team_members (team_id, user_id, role)
-  values (v_team, v_owner, 'owner'), (v_team, v_admin, 'admin'),
+  values (v_team, v_admin, 'admin'),
          (v_team, v_lead, 'member'), (v_team, v_creator, 'member'), (v_team, v_member, 'member'),
          (v_team, v_developer, 'member'), (v_team, v_unrelated_developer, 'member');
 
