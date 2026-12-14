@@ -1,4 +1,9 @@
 {
+  "redirects": [
+    { "source": "/t/beacon-lpr/:path*", "destination": "/t/skycop/:path*", "permanent": false },
+    { "source": "/t/skycop-interns/:path*", "destination": "/t/skycop/:path*", "permanent": false },
+    { "source": "/t/beacon-on-boarding/:path*", "destination": "/t/skycop/:path*", "permanent": false }
+  ],
   "rewrites": [
     { "source": "/_relay/:path(.*)", "destination": "https://us.i.posthog.com/:path" },
     { "source": "/((?!assets/).*)", "destination": "/index.html" }
