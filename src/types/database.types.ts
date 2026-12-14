@@ -2084,6 +2084,26 @@ export type Database = {
           },
         ]
       }
+      live_session_events: {
+        Row: {
+          session_id: string
+        }
+        Insert: {
+          session_id: string
+        }
+        Update: {
+          session_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "live_session_events_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: true
+            referencedRelation: "live_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       live_session_rsvps: {
         Row: {
           session_id: string
@@ -2123,6 +2143,7 @@ export type Database = {
       live_sessions: {
         Row: {
           calendar_event_id: string | null
+          conversation_id: string | null
           created_at: string
           created_by: string | null
           description: string | null
@@ -2138,6 +2159,7 @@ export type Database = {
         }
         Insert: {
           calendar_event_id?: string | null
+          conversation_id?: string | null
           created_at?: string
           created_by?: string | null
           description?: string | null
@@ -2153,6 +2175,7 @@ export type Database = {
         }
         Update: {
           calendar_event_id?: string | null
+          conversation_id?: string | null
           created_at?: string
           created_by?: string | null
           description?: string | null
@@ -2167,6 +2190,13 @@ export type Database = {
           workspace_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "live_sessions_conversation_team_fkey"
+            columns: ["conversation_id", "team_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id", "team_id"]
+          },
           {
             foreignKeyName: "live_sessions_created_by_fkey"
             columns: ["created_by"]
