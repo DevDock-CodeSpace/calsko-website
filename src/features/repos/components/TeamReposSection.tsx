@@ -234,7 +234,7 @@ function AddFromGitHubDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Add a repository</DialogTitle>
-          <DialogDescription>Repositories Calsko can see on GitHub that aren’t in this group yet.</DialogDescription>
+          <DialogDescription>Repositories Calsko can access on GitHub that aren’t connected in this group yet.</DialogDescription>
         </DialogHeader>
         {open && (
           <GitHubRepoChooser
