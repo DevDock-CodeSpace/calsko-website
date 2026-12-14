@@ -32,6 +32,8 @@ type CreateInScopeDialogProps = {
   workspaceId?: string
   /** Fixes the scope to group-wide (e.g. inside a group-wide folder). */
   groupWideOnly?: boolean
+  /** It goes in this plan's folder: the people working on the plan open it. */
+  planName?: string
   /** Who may create in a scope (null = team-wide). Mirrors RLS; UI only. */
   canWrite: (workspaceId: string | null) => boolean
   create: (input: { teamId: string; workspaceId: string | null; title: string; access: FileAccess }) => Promise<{ id: string }>
@@ -55,6 +57,7 @@ export function CreateInScopeDialog({
   placeholder,
   workspaceId,
   groupWideOnly = false,
+  planName,
   canWrite,
   create: createItem,
   queryKeys,
@@ -182,7 +185,7 @@ export function CreateInScopeDialog({
               <p className="text-xs text-muted-foreground">This can’t be changed later.</p>
             </div>
           )}
-          <AccessChoice value={access} onChange={setAccess} placeName={placeName} />
+          <AccessChoice value={access} onChange={setAccess} placeName={placeName} planName={planName} />
           {create.isError && (
             <p role="alert" className="text-sm text-destructive">
               {create.error.message}

@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { foldersQuery } from '@/features/docs/api'
 import { DocScope } from '@/features/docs/components/DocScope'
 import { ShareButton } from '@/features/docs/components/ShareButton'
-import { folderPath } from '@/features/docs/folders'
+import { folderPath, planFolderOf } from '@/features/docs/folders'
 import { readFilesLocationState } from '@/features/docs/files-navigation'
 import { useCurrentTeam } from '@/features/teams/hooks'
 import { useOthersTyping } from '@/hooks/use-others-typing'
@@ -286,7 +286,7 @@ export default function DiagramView({
         )}
         <div className="hidden min-w-0 shrink items-center gap-2 text-xs text-muted-foreground lg:flex">
           {/* In a workspace the scope is in the breadcrumb above. */}
-          {!workspaceId && <DocScope doc={diagram} />}
+          {!workspaceId && <DocScope doc={diagram} plan={planFolderOf(diagram.folder_id, folders)?.name} />}
           <span className="truncate">
             {diagram.author?.display_name ?? 'Former member'} · Updated {timeSince(diagram.updated_at, now)}
           </span>

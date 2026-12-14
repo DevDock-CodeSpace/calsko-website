@@ -55,7 +55,7 @@ import {
   itemsOf,
   type DragItems,
 } from '../dragDrop'
-import { folderPath, folderSubtree } from '../folders'
+import { folderPath, folderSubtree, planFolderOf } from '../folders'
 import { readFilesLocationState } from '../files-navigation'
 import { useCanWriteDocs } from '../hooks'
 import type { FileAccess } from '../sharing'
@@ -134,6 +134,8 @@ export function DocBrowser({
   const requested = params.get('folder')
   // A stale or foreign folder id falls back to the top level.
   const current = folders.find((f) => f.id === requested) ?? null
+  // Inside a plan's folder, new files and folders open for the people working on the plan.
+  const currentPlan = planFolderOf(current?.id ?? null, folders)?.name
   const path = folderPath(current?.id ?? null, folders)
   const rootName = rootLabel
   const entries = useMemo(() => ({ docs, diagrams: diagramsEnabled ? diagrams : [] }), [docs, diagrams, diagramsEnabled])
@@ -671,10 +673,10 @@ export function DocBrowser({
       )}
 
       {creating === 'doc' && (
-        <CreateDocDialog workspaceId={workspaceId ?? undefined} folderId={current?.id ?? null} open onOpenChange={(o) => !o && setCreating(null)} />
+        <CreateDocDialog workspaceId={workspaceId ?? undefined} folderId={current?.id ?? null} planName={currentPlan} open onOpenChange={(o) => !o && setCreating(null)} />
       )}
       {creating === 'diagram' && (
-        <CreateDiagramDialog workspaceId={workspaceId ?? undefined} folderId={current?.id ?? null} open onOpenChange={(o) => !o && setCreating(null)} />
+        <CreateDiagramDialog workspaceId={workspaceId ?? undefined} folderId={current?.id ?? null} planName={currentPlan} open onOpenChange={(o) => !o && setCreating(null)} />
       )}
       <NameDialog
         key={naming ? (naming.mode === 'rename' ? `rename-${naming.folder.id}` : 'create') : 'name-closed'}
@@ -695,7 +697,7 @@ export function DocBrowser({
           await refresh()
         }}
       >
-        {naming?.mode === 'create' && <AccessChoice value={folderAccess} onChange={setFolderAccess} placeName={rootName} />}
+        {naming?.mode === 'create' && <AccessChoice value={folderAccess} onChange={setFolderAccess} placeName={rootName} planName={currentPlan} />}
       </NameDialog>
       {sharingFolder && (
         <ShareDialog kind="folder" item={{ ...sharingFolder, title: sharingFolder.name }} open onOpenChange={(o) => !o && setSharingFolder(null)} />
