@@ -24,11 +24,21 @@ export function GitHubRepoChooser({
   const [query, setQuery] = useState('')
   const { data, isPending, isError, error } = useQuery(githubReposQuery(teamId))
   const q = query.trim().toLowerCase()
-  const available = (data ?? []).filter(
-    (r) =>
-      !groupRepos.some((g) => g.github_repo_id === r.githubRepoId) &&
-      `${r.owner}/${r.name}`.toLowerCase().includes(q),
-  )
+  const available = (data ?? [])
+    .map((repo) => ({
+      repo,
+      existing: groupRepos.find(
+        (groupRepo) =>
+          groupRepo.github_repo_id === repo.githubRepoId ||
+          (groupRepo.github_repo_id === null &&
+            groupRepo.owner.toLowerCase() === repo.owner.toLowerCase() &&
+            groupRepo.name.toLowerCase() === repo.name.toLowerCase()),
+      ),
+    }))
+    .filter(
+      ({ repo, existing }) =>
+        (!existing || existing.installation_id === null) && `${repo.owner}/${repo.name}`.toLowerCase().includes(q),
+    )
 
   return (
     <div className="space-y-2">
@@ -49,7 +59,7 @@ export function GitHubRepoChooser({
         </p>
       ) : (
         <ul className="max-h-56 divide-y overflow-y-auto rounded-md border">
-          {available.map((repo) => (
+          {available.map(({ repo, existing }) => (
             <li key={repo.githubRepoId}>
               <button
                 type="button"
@@ -62,7 +72,7 @@ export function GitHubRepoChooser({
                   {repo.owner}/{repo.name}
                 </span>
                 {repo.private && <Lock className="size-3 shrink-0 text-muted-foreground" aria-label="Private" />}
-                <span className="ml-auto shrink-0 text-xs text-muted-foreground">Add</span>
+                <span className="ml-auto shrink-0 text-xs text-muted-foreground">{existing ? 'Reconnect' : 'Add'}</span>
               </button>
             </li>
           ))}
