@@ -48,6 +48,11 @@ export const docContentClass = cn(
   '[&_.hljs-type]:text-teal-700 dark:[&_.hljs-type]:text-teal-300 [&_.hljs-meta]:text-muted-foreground',
   '[&_.hljs-comment]:text-muted-foreground [&_.hljs-comment]:italic',
 
+  // Tables: hairlines, a muted header; wide ones scroll sideways inside their own box
+  '[&_.tableWrapper]:my-4 [&_.tableWrapper]:overflow-x-auto [&_table]:w-full [&_table]:border-collapse [&_table]:text-[0.92em] [&_table]:leading-normal',
+  '[&_:is(td,th)]:relative [&_:is(td,th)]:border [&_:is(td,th)]:px-3 [&_:is(td,th)]:py-2 [&_:is(td,th)]:text-left [&_:is(td,th)]:align-top [&_:is(td,th)]:wrap-break-word',
+  '[&_th]:bg-muted/60 [&_th]:font-medium [&_:is(td,th)>*]:my-0 [&_:is(td,th)>*+*]:mt-2 [&_.selectedCell]:bg-brand/15',
+
   // Placeholders (empty doc / empty line with the cursor)
   '[&_.is-empty]:before:pointer-events-none [&_.is-empty]:before:float-left [&_.is-empty]:before:h-0',
   '[&_.is-empty]:before:text-muted-foreground/60 [&_.is-empty]:before:content-[attr(data-placeholder)]',
