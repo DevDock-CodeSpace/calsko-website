@@ -13,6 +13,7 @@ import {
   Plus,
   Quote,
   SquareCheck,
+  Table2,
   type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -29,6 +30,7 @@ const items: Item[] = [
   { label: 'Checklist', hint: '[ ]', icon: SquareCheck, run: (e) => e.chain().focus().toggleTaskList().run() },
   { label: 'Code block', hint: '```', icon: Code2, run: (e) => e.chain().focus().setCodeBlock().run() },
   { label: 'Quote', hint: '>', icon: Quote, run: (e) => e.chain().focus().setBlockquote().run() },
+  { label: 'Table', icon: Table2, run: (e) => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
   { label: 'Divider', hint: '---', icon: Minus, run: (e) => e.chain().focus().setHorizontalRule().run() },
   // Typing `[[` opens the picker (FileLinkPicker), so this does the same.
   { label: 'Link a doc or whiteboard', hint: '[[', icon: Link2, run: (e) => e.chain().focus().insertContent('[[').run() },

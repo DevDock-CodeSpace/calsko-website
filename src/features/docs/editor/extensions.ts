@@ -10,6 +10,8 @@ import { IMAGE_TYPES } from '@/features/docs/api'
 import { CollapsibleHeadings } from './CollapsibleHeadings'
 import { DocImage } from './DocImage'
 import { FileLink } from './FileLink'
+import { PasteFormats } from './PasteFormats'
+import { DocTableKit } from './table'
 
 // highlight.js (the same highlighter Dropbox Paper uses), via lowlight; ~35 common languages, auto-detected.
 const lowlight = createLowlight(common)
@@ -45,9 +47,11 @@ export function docExtensions({
     CodeBlockLowlight.configure({ lowlight, defaultLanguage: null }),
     DocImage,
     FileLink,
+    ...DocTableKit,
     CollapsibleHeadings,
     ...(editable
       ? [
+          PasteFormats,
           Placeholder.configure({
             placeholder: ({ editor, node }) => {
               if (node.type.name === 'heading') return `Heading ${node.attrs.level as number}`
@@ -59,7 +63,10 @@ export function docExtensions({
             ? [
                 FileHandler.configure({
                   allowedMimeTypes: IMAGE_TYPES,
-                  onPaste: (editor, files) => onImageFiles(editor, files),
+                  // Spreadsheets put a picture of the cells beside the table itself: the table is what's wanted.
+                  onPaste: (editor, files, html) => {
+                    if (!html || !/<table[\s>]/i.test(html)) onImageFiles(editor, files)
+                  },
                   onDrop: (editor, files, pos) => onImageFiles(editor, files, pos),
                 }),
               ]
