@@ -15,6 +15,7 @@ import {
   Unlink,
   type LucideIcon,
 } from 'lucide-react'
+import { CellSelection } from '@tiptap/pm/tables'
 import { useState, type FormEvent } from 'react'
 import { cn } from '@/lib/utils'
 
@@ -51,6 +52,8 @@ export function FormatBubble({ editor }: { editor: Editor }) {
         e.isEditable &&
         !state.selection.empty &&
         !(state.selection instanceof NodeSelection) &&
+        // Whole cells selected: the table toolbar shows instead.
+        !(state.selection instanceof CellSelection) &&
         !e.isActive('codeBlock')
       }
       className="z-20 flex items-center gap-0.5 rounded-md bg-foreground p-1 text-background shadow-xl"
@@ -120,15 +123,15 @@ export function FormatBubble({ editor }: { editor: Editor }) {
   )
 }
 
-function ToolButton({
+export function ToolButton({
   icon: Icon,
   label,
-  active,
+  active = false,
   onClick,
 }: {
   icon: LucideIcon
   label: string
-  active: boolean
+  active?: boolean
   onClick: () => void
 }) {
   return (
@@ -150,7 +153,7 @@ function ToolButton({
   )
 }
 
-function Divider() {
+export function Divider() {
   return <span className="mx-1 h-5 w-px bg-background/25" aria-hidden />
 }
 

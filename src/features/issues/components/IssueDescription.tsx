@@ -9,6 +9,7 @@ import { docExtensions } from '@/features/docs/editor/extensions'
 import { FormatBubble } from '@/features/docs/editor/FormatBubble'
 import { FileLinkPicker } from '@/features/docs/editor/FileLinkPicker'
 import { InsertMenu } from '@/features/docs/editor/InsertMenu'
+import { TableMenu } from '@/features/docs/editor/TableMenu'
 import { docContentClass } from '@/features/docs/editor/styles'
 import { useOthersTyping } from '@/hooks/use-others-typing'
 import { AUTOSAVE_MS, useSaveOnExit } from '@/hooks/use-save-on-exit'
@@ -161,6 +162,7 @@ export function IssueDescription({ issue }: { issue: IssueDetail }) {
       {editor && (
         <>
           <FormatBubble editor={editor} />
+          <TableMenu editor={editor} />
           <InsertMenu editor={editor} onPickImage={() => fileInput.current?.click()} />
           <FileLinkPicker editor={editor} />
           <input

@@ -35,6 +35,7 @@ import { readFilesLocationState } from '../files-navigation'
 import { FormatBubble } from '../editor/FormatBubble'
 import { FileLinkPicker } from '../editor/FileLinkPicker'
 import { InsertMenu } from '../editor/InsertMenu'
+import { TableMenu } from '../editor/TableMenu'
 import { docContentClass } from '../editor/styles'
 import { DocScope } from './DocScope'
 import { ShareButton } from './ShareButton'
@@ -346,6 +347,7 @@ export default function DocView({
         {editor && canEdit && (
           <>
             <FormatBubble editor={editor} />
+            <TableMenu editor={editor} />
             <InsertMenu editor={editor} onPickImage={() => fileInput.current?.click()} />
             <FileLinkPicker editor={editor} excludeId={doc.id} />
             <input
@@ -422,6 +424,7 @@ export default function DocView({
       {editor && canEdit && (
         <>
           <FormatBubble editor={editor} />
+          <TableMenu editor={editor} />
           <InsertMenu editor={editor} onPickImage={() => fileInput.current?.click()} />
           <FileLinkPicker editor={editor} excludeId={doc.id} />
           <DragHandle editor={editor} className="pointer-events-none! hidden md:block">
