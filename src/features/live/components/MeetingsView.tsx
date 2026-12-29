@@ -12,6 +12,7 @@ import { readCursor, visibleRange, type CalendarMode } from '../calendarView'
 import { useCanScheduleLive } from '../hooks'
 import { toDateKey } from '../recurrence'
 import { LiveSessionList } from './LiveSessionList'
+import { VideoStatus } from './VideoStatus'
 import { ScheduleSessionDialog } from './ScheduleSessionDialog'
 import { meetingCalendar } from '../screens'
 
@@ -104,6 +105,8 @@ export function MeetingsView({ scope, now, href, showScope, workspaceId, empty, 
           <ScheduleSessionDialog workspaceId={workspaceId} />
         </div>
       </div>
+
+      <VideoStatus />
 
       {view === 'calendar' ? (
         <Suspense fallback={<div className="h-96 animate-pulse rounded-md bg-muted/40" />}>

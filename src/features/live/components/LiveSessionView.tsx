@@ -37,6 +37,7 @@ import { canJoin, durationMinutes, EARLY_JOIN_MS, formatDay, formatDuration, for
 import { RsvpList } from './RsvpList'
 import { ScheduleSessionDialog } from './ScheduleSessionDialog'
 import { LiveSessionScope } from './LiveSessionScope'
+import { VideoStatus } from './VideoStatus'
 
 type LiveSessionViewProps = {
   session: LiveSession & { rsvps?: Rsvp[] }
@@ -235,6 +236,7 @@ export function LiveSessionView({ session, workspaceId }: LiveSessionViewProps) 
               ? `Opens 15 minutes before it starts (${formatTime(new Date(Date.parse(session.starts_at) - EARLY_JOIN_MS).toISOString())}).`
               : 'This meeting has ended.'}
         </span>
+        {joinable && <VideoStatus className="basis-full" />}
       </div>
 
       <dl className="divide-y text-sm">
