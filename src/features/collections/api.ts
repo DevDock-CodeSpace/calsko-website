@@ -1,4 +1,5 @@
-import type { TeamType } from '@/features/teams/api'
+import { deleteLogoFile, uploadLogoFile, type TeamType } from '@/features/teams/api'
+import type { Collection } from '@/features/workspaces/api'
 import { requireAffected, toDataError } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
 import type { TablesInsert } from '@/types/database.types'
@@ -8,31 +9,52 @@ import type { TablesInsert } from '@/types/database.types'
 
 const NAME_TAKEN = { '23505': 'This group already has a collection with that name.' }
 
-export async function createCollection(teamId: string, input: { name: string; type: TeamType }): Promise<{ id: string }> {
-  const { data, error } = await supabase
-    .from('workspace_collections')
-    .insert({ team_id: teamId, name: input.name.trim(), type: input.type })
-    .select('id')
-    .single()
-  if (error) throw toDataError('create the collection', error, { ...NAME_TAKEN, '54000': 'A group can have at most 30 collections.' })
-  return data
+/** `logo`: a new file, null to remove the current one, undefined to leave it as it is. */
+export type CollectionInput = { name: string; type: TeamType; logo?: File | null }
+
+/** Uploads the logo first and hands its path to `write`; if that fails, the file doesn't stay behind. */
+async function withLogo<T>(teamId: string, logo: CollectionInput['logo'], write: (fields: { logo_path?: string | null }) => Promise<T>): Promise<T> {
+  if (!logo) return write(logo === null ? { logo_path: null } : {})
+  const path = await uploadLogoFile(teamId, logo)
+  try {
+    return await write({ logo_path: path })
+  } catch (error) {
+    await deleteLogoFile(path)
+    throw error
+  }
 }
 
-export async function updateCollection(collectionId: string, input: { name: string; type: TeamType }) {
-  const { data, error } = await supabase
-    .from('workspace_collections')
-    .update({ name: input.name.trim(), type: input.type })
-    .eq('id', collectionId)
-    .select('id')
-  if (error) throw toDataError('save the collection', error, NAME_TAKEN)
-  requireAffected(data, 'update collection')
+export function createCollection(teamId: string, input: CollectionInput): Promise<{ id: string }> {
+  return withLogo(teamId, input.logo, async (fields) => {
+    const { data, error } = await supabase
+      .from('workspace_collections')
+      .insert({ team_id: teamId, name: input.name.trim(), type: input.type, ...fields })
+      .select('id')
+      .single()
+    if (error) throw toDataError('create the collection', error, { ...NAME_TAKEN, '54000': 'A group can have at most 30 collections.' })
+    return data
+  })
+}
+
+export async function updateCollection(teamId: string, collection: Pick<Collection, 'id' | 'logo_path'>, input: CollectionInput) {
+  await withLogo(teamId, input.logo, async (fields) => {
+    const { data, error } = await supabase
+      .from('workspace_collections')
+      .update({ name: input.name.trim(), type: input.type, ...fields })
+      .eq('id', collection.id)
+      .select('id')
+    if (error) throw toDataError('save the collection', error, NAME_TAKEN)
+    requireAffected(data, 'update collection')
+  })
+  if (input.logo !== undefined && collection.logo_path) await deleteLogoFile(collection.logo_path)
 }
 
 /** Its workspaces return to the top level; the ones open to it keep its people as members (DB trigger). */
-export async function deleteCollection(collectionId: string) {
-  const { data, error } = await supabase.from('workspace_collections').delete().eq('id', collectionId).select('id')
+export async function deleteCollection(collection: Pick<Collection, 'id' | 'logo_path'>) {
+  const { data, error } = await supabase.from('workspace_collections').delete().eq('id', collection.id).select('id')
   if (error) throw toDataError('delete the collection', error)
   requireAffected(data, 'delete collection')
+  if (collection.logo_path) await deleteLogoFile(collection.logo_path)
 }
 
 export async function addCollectionMember(collectionId: string, userId: string) {
