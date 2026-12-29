@@ -40,7 +40,7 @@ export type WorkspaceMember = {
   profile: PersonProfile
 }
 /** An optional set of workspaces inside a group, with its own people. */
-export type Collection = Pick<Tables<'workspace_collections'>, 'id' | 'name' | 'type' | 'position'> & {
+export type Collection = Pick<Tables<'workspace_collections'>, 'id' | 'name' | 'type' | 'position' | 'logo_path'> & {
   memberIds: string[]
   /**
    * Who is in it as far as the caller can tell: the people it lists, plus the members of its workspaces
@@ -65,7 +65,7 @@ const teamContents = (teamId: string) => ({
       .from('teams')
       .select(
         `team_members(user_id),
-         workspace_collections(id, name, type, position, workspace_collection_members(user_id)),
+         workspace_collections(id, name, type, position, logo_path, workspace_collection_members(user_id)),
          workspaces(id, title, description, type, issue_key, access, collection_id, updated_at, workspace_modules(module),
            workspace_members(user_id, role, profile:profiles(display_name, avatar_url)))`,
       )

@@ -3205,6 +3205,7 @@ export type Database = {
           created_at: string
           created_by: string | null
           id: string
+          logo_path: string | null
           name: string
           position: number
           team_id: string
@@ -3215,6 +3216,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           id?: string
+          logo_path?: string | null
           name: string
           position?: number
           team_id: string
@@ -3225,6 +3227,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           id?: string
+          logo_path?: string | null
           name?: string
           position?: number
           team_id?: string

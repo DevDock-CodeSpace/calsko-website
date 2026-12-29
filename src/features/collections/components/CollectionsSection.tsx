@@ -18,6 +18,7 @@ import { teamCollectionsQuery, teamWorkspacesQuery, type Collection } from '@/fe
 import { errorMessage } from '@/lib/errors'
 import { deleteCollection } from '../api'
 import { CollectionDialog } from './CollectionDialog'
+import { CollectionIcon } from './CollectionIcon'
 import { CollectionPeopleDialog } from './CollectionPeopleDialog'
 
 /**
@@ -39,7 +40,7 @@ export function CollectionsSection() {
   const inside = (collection: Collection) => workspaces.filter((w) => w.collection_id === collection.id)
 
   const remove = useMutation({
-    mutationFn: (collection: Collection) => deleteCollection(collection.id),
+    mutationFn: (collection: Collection) => deleteCollection(collection),
     onSuccess: async (_, collection) => {
       setDeleting(null)
       await queryClient.invalidateQueries({ queryKey: ['workspaces'] })
@@ -61,6 +62,7 @@ export function CollectionsSection() {
             const count = inside(collection).length
             return (
               <li key={collection.id} className="flex min-h-12 items-center gap-3 py-2">
+                <CollectionIcon collection={collection} className="size-6" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{collection.name}</p>
                   <p className="text-xs text-muted-foreground">

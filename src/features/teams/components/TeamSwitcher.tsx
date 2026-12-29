@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '@/components/ui/sidebar'
 import { useAuth } from '@/features/auth/hooks'
+import { CollectionIcon } from '@/features/collections/components/CollectionIcon'
 import { useCollectionView } from '@/features/collections/hooks'
 import { availableCollections, pickCollection, readCollectionView, rememberCollectionView } from '@/features/collections/view'
 import { teamCollectionsQuery, teamWorkspacesQuery } from '@/features/workspaces/api'
@@ -140,16 +141,13 @@ export function TeamSwitcher() {
                   <DropdownMenuSubTrigger>{row}</DropdownMenuSubTrigger>
                   <DropdownMenuSubContent className="min-w-52">
                     <DropdownMenuLabel className="text-xs text-muted-foreground">Collections in {m.team.name}</DropdownMenuLabel>
-                    {collections.map((collection) => {
-                      const CollectionIcon = teamTypes[collection.type].icon
-                      return (
-                        <DropdownMenuItem key={collection.id} onSelect={() => open(m.team.slug, m.team.id, collection.id)}>
-                          <CollectionIcon className="text-muted-foreground" />
-                          <span className="flex-1 truncate">{collection.name}</span>
-                          {current && shown?.id === collection.id && <Check className="size-4" />}
-                        </DropdownMenuItem>
-                      )
-                    })}
+                    {collections.map((collection) => (
+                      <DropdownMenuItem key={collection.id} onSelect={() => open(m.team.slug, m.team.id, collection.id)}>
+                        <CollectionIcon collection={collection} />
+                        <span className="flex-1 truncate">{collection.name}</span>
+                        {current && shown?.id === collection.id && <Check className="size-4" />}
+                      </DropdownMenuItem>
+                    ))}
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
               )

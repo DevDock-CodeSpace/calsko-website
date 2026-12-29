@@ -1,6 +1,7 @@
 import { Globe, Goal } from 'lucide-react'
+import { CollectionIcon } from '@/features/collections/components/CollectionIcon'
 import { useCollection } from '@/features/collections/hooks'
-import { teamTypes, workspaceTypes } from '@/features/teams/permissions'
+import { workspaceTypes } from '@/features/teams/permissions'
 import type { DocSummary } from '../api'
 
 /**
@@ -19,10 +20,9 @@ export function DocScope({ doc, plan }: { doc: Pick<DocSummary, 'workspace' | 'c
     )
   }
   if (!doc.workspace && collection) {
-    const Icon = teamTypes[collection.type].icon
     return (
       <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground" title={`Only people in ${collection.name} can open it`}>
-        <Icon className="size-3.5 shrink-0" />
+        <CollectionIcon collection={collection} className="size-3.5" />
         <span className="truncate">{collection.name}</span>
       </span>
     )

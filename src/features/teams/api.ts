@@ -140,31 +140,46 @@ export async function deleteTeam(teamId: string) {
 
 const TEAM_LOGO_BUCKET = 'team-logos'
 const LOGO_MAX_BYTES = 2 * 1024 * 1024
-const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp']
+export const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp']
 
 /** Public URL for a group logo path, built client-side (no request). */
 export function teamLogoUrl(path: string): string {
   return supabase.storage.from(TEAM_LOGO_BUCKET).getPublicUrl(path).data.publicUrl
 }
 
-/** Uploads a new logo, points the team at it, and deletes the old file. Owners/admins only (RLS). */
-export async function uploadTeamLogo(teamId: string, currentPath: string | null, file: File): Promise<string> {
+/** Throws what's wrong with a picked logo file, in words for the user. */
+export function checkLogoFile(file: File) {
   if (!LOGO_TYPES.includes(file.type)) throw new DataError('Use a PNG, JPG or WebP image.')
   if (file.size > LOGO_MAX_BYTES) throw new DataError('The logo can be at most 2 MB.')
+}
+
+/** Puts a logo file (the group's or a collection's) in the group's folder and returns its path. */
+export async function uploadLogoFile(teamId: string, file: File): Promise<string> {
+  checkLogoFile(file)
   const ext = file.type.split('/')[1].replace('jpeg', 'jpg')
   const path = `${teamId}/${crypto.randomUUID()}.${ext}`
   const { error: uploadError } = await supabase.storage
     .from(TEAM_LOGO_BUCKET)
     .upload(path, file, { contentType: file.type, upsert: false })
   if (uploadError) throw toDataError('upload the logo', { message: uploadError.message })
+  return path
+}
+
+export async function deleteLogoFile(path: string) {
+  await supabase.storage.from(TEAM_LOGO_BUCKET).remove([path])
+}
+
+/** Uploads a new logo, points the team at it, and deletes the old file. Owners/admins only (RLS). */
+export async function uploadTeamLogo(teamId: string, currentPath: string | null, file: File): Promise<string> {
+  const path = await uploadLogoFile(teamId, file)
   const { data, error } = await supabase.from('teams').update({ logo_path: path }).eq('id', teamId).select('id')
   if (error) {
     // The row update was rejected (not an admin): don't leave an orphan file.
-    await supabase.storage.from(TEAM_LOGO_BUCKET).remove([path])
+    await deleteLogoFile(path)
     throw toDataError('save the logo', error)
   }
   requireAffected(data, 'save logo')
-  if (currentPath) await supabase.storage.from(TEAM_LOGO_BUCKET).remove([currentPath])
+  if (currentPath) await deleteLogoFile(currentPath)
   return path
 }
 
@@ -173,7 +188,7 @@ export async function removeTeamLogo(teamId: string, currentPath: string) {
   const { data, error } = await supabase.from('teams').update({ logo_path: null }).eq('id', teamId).select('id')
   if (error) throw toDataError('remove the logo', error)
   requireAffected(data, 'remove logo')
-  await supabase.storage.from(TEAM_LOGO_BUCKET).remove([currentPath])
+  await deleteLogoFile(currentPath)
 }
 
 export async function setTeamRole(teamId: string, userId: string, role: Exclude<TeamRole, 'owner' | 'developer'>) {
