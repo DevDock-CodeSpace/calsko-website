@@ -19,7 +19,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { useCurrentTeam } from '@/features/teams/hooks'
 import { liveSessionPath } from '@/features/teams/nav'
-import { teamTypes, workspaceTypes } from '@/features/teams/permissions'
+import { workspaceTypes } from '@/features/teams/permissions'
+import { CollectionIcon } from '@/features/collections/components/CollectionIcon'
 import { useCollectionView } from '@/features/collections/hooks'
 import { errorMessage } from '@/lib/errors'
 import { createLiveSeries, createLiveSession, updateLiveSession, type LiveSession } from '../api'
@@ -310,10 +311,9 @@ export function ScheduleSessionDialog({
                   <SelectContent>
                     {scopes.map((id) => {
                       if (id === IN_COLLECTION && home) {
-                        const Icon = teamTypes[home.type].icon
                         return (
                           <SelectItem key={id} value={id}>
-                            <Icon className="text-muted-foreground" />
+                            <CollectionIcon collection={home} />
                             Everyone in {home.name}
                           </SelectItem>
                         )
